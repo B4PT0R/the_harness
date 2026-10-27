@@ -1,8 +1,12 @@
 # Persistent Python, isolated from the worker
 
 Use `execute` for Pynteract cells with persistent Python objects and top-level
-`await`. This is a separate local process with the account's real permissions,
-not a security sandbox. Do not send private data externally without authorization.
+`await`. Every tool requires `target="local"` (backend/container) or `target="host"`
+(separately configured host account). There is no fallback between targets.
+Each target has its own namespace, registered functions, jobs and lock; always
+check/wait/interrupt/kill a job on its original target. A busy or reset namespace
+does not affect the other target. Both use real account permissions, not a security
+sandbox. Do not send private data externally without authorization.
 Native results stay in that process (including `_`). The Shell runs in `last`
 mode: the last expression’s `repr` is included in stdout, and tracebacks in stderr
 without a duplicate error field. Assign results to suppress their display. For a
@@ -19,7 +23,9 @@ Inside a cell, `agent` is a limited proxy, not the worker's Agent:
   Referenced outputs already exist in conversation; do not present them twice.
   Worker tool failures return `status="failure"`; lookup/protocol failures raise.
   Only active tools resolve. No recursive Pynteract calls. A tool call's permission
-  requirements still apply: the proxy does not grant extra authorization.
+  requirements still apply: the proxy does not grant extra authorization. The
+  Python target does not select targets for other tools: pass their required
+  target explicitly (for example `agent.call("bash.command", target="host", ...)`).
 - `@agent.python.register` (optionally `name="…"`) registers a session-local Python
   function. `await agent.python.call("name", **kwargs)` returns its original Python
   object. `agent.python.list()` lists these functions. They are not worker tools.
@@ -27,7 +33,10 @@ Inside a cell, `agent` is a limited proxy, not the worker's Agent:
   result under `save_as`; use `execute` to export a subsequent projection.
 - `await agent.artifact(kind, payload, user_feedback="…")` delegates explicitly to
   `artifacts.show_artifact`. Write files with Python libraries, pass their local
-  paths, and consult the normal artifact catalogue. Nothing is published implicitly.
+  paths, and consult the normal artifact catalogue. The artifact service resolves
+  paths on the backend, not the Python target: host-only files need an explicitly
+  shared location before publishing. There is no implicit file transfer or path
+  translation. Nothing is published implicitly.
 
 For long runs use `job(code, timeout_seconds=900)`; its `job_id` works with
 `check`, `wait`, `interrupt` and `kill`. `check` returns immediately; `wait` waits at most

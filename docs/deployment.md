@@ -60,9 +60,10 @@ host checkout path exists in the image.
 ## Editing code and optional host services
 
 Runtime `workspaces` explicitly maps host checkout directories to
-`/workspaces/<name>`. Shell/Python tools execute inside the container and can
-edit only the data/workspaces given to them. They do not acquire a host shell or
-the Docker socket. Installed Python code remains unchanged until a new host wheel
+`/workspaces/<name>`. With `target="local"`, shell/Python tools execute inside the
+container and can edit only its explicit mounts. They never acquire the Docker
+socket. Optional `target="host"` execution is a separately authorized capability
+as described below. Installed Python code remains unchanged until a new host wheel
 build, isolated test, selection and restart.
 
 The host can optionally run a private authenticated control/browser service.
@@ -72,8 +73,32 @@ RPC token; both must also differ from the backend HTTP/browser tokens. `serve`
 requires `--host-bind <explicit-private-host-IP>` and uses the endpoint port. Add
 `--project ../the_framework` to serve too when its registered future-build recipe
 needs the unreleased Framework. The host fixes build inputs and validation
-options/session. RPC offers build/test/select/status and existing browser methods,
-not arbitrary host execution. No host listener exists unless explicitly enabled.
+options/session. RPC offers build/test/select/status and existing browser methods.
+No host listener exists unless explicitly enabled.
+
+The `the_harness.docker_process` composition can also register the installed Bash
+and Pynteract workers. To enable this, provision a separate private
+`host.execution_token` in runtime JSON and restart the **host supervisor**; restarting
+only the backend does not reload runtime settings. Without that credential no
+execution workers are registered. The token must differ from all control/browser
+and backend credentials. The host Python environment must contain the updated
+Framework, Harness and Pynteract dependencies; host workers use that interpreter,
+not the container interpreter.
+
+All Bash and Pynteract tools require `target="host"` or `target="local"`. Each target
+has independent environment, processes/jobs and Python namespace; a job ID must
+be used with its original target. Unavailable host execution fails, never falls
+back. Pynteract reverse RPC still passes through the canonical worker tool pipeline:
+a Python target does not select a target or grant permission for nested tools.
+Host-only files cannot be published as artifacts by backend path alone; explicitly
+transfer authorized bytes first when necessary.
+
+Enabling these general-purpose workers intentionally restores code execution with
+the host account's permissions. It is not a sandbox or command-policy system and
+does not grant root. EOF and normal shutdown clean tracked workers/jobs; SIGKILL,
+machine failure or deliberately detached children are outside that guarantee.
+Linux is the tested platform. Unit/loopback tests and isolated image validation
+are not evidence that a particular live host deployment has been activated.
 
 This is private TCP **without TLS**, not a public endpoint. Linux engine and
 Docker Desktop routing differ; choose an authorized private interface rather

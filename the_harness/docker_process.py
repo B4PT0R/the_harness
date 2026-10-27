@@ -22,6 +22,15 @@ def image_recipe(projects):
     )
 
 
+def execution_host():
+    """Only these installed workers may be launched through the private bridge."""
+    from the_framework.execution import ProcessHost
+    from the_framework.plugins.bash.worker import recipe as bash_recipe
+    from .plugins.pynteract.process import recipe as python_recipe
+
+    return ProcessHost({"bash": bash_recipe, "pynteract": python_recipe})
+
+
 class BrowserRelay:
     """Adapt asynchronous host dispatch to the already-running Unix browser RPC.
 
@@ -58,6 +67,8 @@ async def serve(root, runtime, *, machine_root, host_bind, projects=()):
                     build=image_recipe(projects).build if projects else None,
                     browser=BrowserRelay(BrowserRPCClient(browser_socket_path(machine_root))),
                     session=deployment.root / "data/session.json", options=runtime.options,
+                    execution=execution_host() if runtime.host.execution_token is not None else None,
+                    execution_token=runtime.host.execution_token,
                 )
                 await services.start((host_bind, runtime.host.address[1]))
             descriptor = store.write(store.payload(host="127.0.0.1", port=runtime.port, token=runtime.token))

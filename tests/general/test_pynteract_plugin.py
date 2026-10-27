@@ -69,8 +69,8 @@ def test_composition_binding_and_shutdown(runtime):
     agent, plugin = runtime
     assert "pynteract" in agent.registry("tools")
     assert "pynteract" in agent.registry("instructions")
-    asyncio.run(plugin.execute("value = object()"))
-    process = plugin._process
+    asyncio.run(plugin.execute("value = object()", target="local"))
+    process = plugin._state("local").process
     plugin.deactivate()
     assert process.poll() is not None
     assert "pynteract" not in agent.registry("tools")
@@ -90,19 +90,19 @@ class Native:
 x = Native()
 identity = id(x)
 x
-''')
+''', target="local")
         assert first["status"] == "ok"
         assert "result_type" not in first and "error" not in first
         assert first["stdout"] == "<Native result>\n" and first["exports"] == {}
-        result = await plugin.execute('agent.export({"same": id(x) == identity, "underscore": _ is x})')
+        result = await plugin.execute('agent.export({"same": id(x) == identity, "underscore": _ is x})', target="local")
         assert result["session_id"] == first["session_id"]
         assert result["exports"]["result"] == {"same": True, "underscore": True}
         assert not result["namespace_lost"]
-        frozen = await plugin.execute('v = [1]; agent.export(v); v.append(2)')
+        frozen = await plugin.execute('v = [1]; agent.export(v); v.append(2)', target="local")
         assert frozen["exports"] == {"result": [1]}
-        bad = await plugin.execute('agent.export(x)')
+        bad = await plugin.execute('agent.export(x)', target="local")
         assert bad["status"] == "error" and "JSON serializable" in bad["stderr"]
-        assert (await plugin.execute('agent.export(id(x) == identity)'))["exports"]["result"]
+        assert (await plugin.execute('agent.export(id(x) == identity)', target="local"))["exports"]["result"]
     asyncio.run(scenario())
 
 
@@ -119,15 +119,15 @@ def counts(words):
 async def doubling(value):
     return value * 2
 agent.export(agent.python.list())
-''')
+''', target="local")
         assert [f["name"] for f in registered["exports"]["result"]] == ["counts", "double"]
-        result = await plugin.call_python("counts", '{"words":["x","x","y"]}', "counter")
+        result = await plugin.call_python("counts", '{"words":["x","x","y"]}', "counter", target="local")
         assert result["result_type"] == "Counter" and result["saved_as"] == "counter"
-        projected = await plugin.execute('agent.export({"counts": dict(counter), "double": await agent.python.call("double", value=3)})')
+        projected = await plugin.execute('agent.export({"counts": dict(counter), "double": await agent.python.call("double", value=3)})', target="local")
         assert projected["exports"]["result"] == {"counts": {"x": 2, "y": 1}, "double": 6}
-        bad = await plugin.call_python("counts", '{"words":[]}', "agent")
+        bad = await plugin.call_python("counts", '{"words":[]}', "agent", target="local")
         assert bad["status"] == "error" and "save_as" in bad["error"]
-        missing = await plugin.call_python("absent", '{}', "result")
+        missing = await plugin.call_python("absent", '{}', "result", target="local")
         assert missing["status"] == "error" and "KeyError" in missing["error"]
     asyncio.run(scenario())
 
@@ -146,7 +146,7 @@ def test_worker_rpc_uses_pipeline_and_hook_even_inside_outer_tool(runtime):
     async def scenario():
         call = FunctionCall(namespace="pynteract", name="execute", call_id="outer", arguments=json.dumps({
             "code": 'r = await agent.call("example.echo", value=42, user_feedback="Je teste le passage par le worker."); agent.export(r)',
-            "user_feedback": "Je lance une cellule avec appel imbriqué.",
+            "user_feedback": "Je lance une cellule avec appel imbriqué.", "target": "local",
         }))
         agent.add_response_item(call)
         result = await asyncio.wait_for(agent.agentic_loop.run_tool_call(call), 10)
@@ -170,19 +170,19 @@ def test_discovery_failures_disabled_tools_and_recursion(runtime):
     worker = agent.add_extension(WorkerTools)
 
     async def scenario():
-        found = await plugin.execute('agent.export(await agent.tools())')
+        found = await plugin.execute('agent.export(await agent.tools())', target="local")
         names = [item["name"] for item in found["exports"]["result"]]
         assert "example" in names and "pynteract" not in names
-        failed = await plugin.execute('agent.export(await agent.call("example.fail", user_feedback="Je teste un échec normal."))')
+        failed = await plugin.execute('agent.export(await agent.call("example.fail", user_feedback="Je teste un échec normal."))', target="local")
         assert failed["exports"]["result"]["status"] == "failure"
         assert "deliberate failure" in failed["exports"]["result"]["error"]
-        missing_feedback = await plugin.execute('await agent.call("example.echo", value=1, user_feedback="")')
+        missing_feedback = await plugin.execute('await agent.call("example.echo", value=1, user_feedback="")', target="local")
         assert missing_feedback["status"] == "error" and "user_feedback" in missing_feedback["stderr"]
         for name in ["pynteract.reset", "reset", "pynteract.execute"]:
-            recursive = await plugin.execute(f'await agent.call({name!r}, user_feedback="Je teste la récursion.")')
+            recursive = await plugin.execute(f'await agent.call({name!r}, user_feedback="Je teste la récursion.")', target="local")
             assert recursive["status"] == "error" and "Recursive" in recursive["stderr"]
         worker.deactivate()
-        disabled = await plugin.execute('await agent.call("example.echo", value=1, user_feedback="Je teste un outil désactivé.")')
+        disabled = await plugin.execute('await agent.call("example.echo", value=1, user_feedback="Je teste un outil désactivé.")', target="local")
         assert disabled["status"] == "error" and "unknown tool namespace" in disabled["stderr"]
     asyncio.run(scenario())
 
@@ -192,13 +192,13 @@ def test_multiple_outputs_artifacts_and_truncation(runtime):
     agent.add_extension(WorkerTools)
 
     async def scenario():
-        multi = await plugin.execute('agent.export(await agent.call("example.many", user_feedback="Je teste les sorties multiples."))')
+        multi = await plugin.execute('agent.export(await agent.call("example.many", user_feedback="Je teste les sorties multiples."))', target="local")
         outputs = multi["exports"]["result"]["outputs"]
         assert outputs[0] == {"format": "json", "value": {"a": 1}}
         assert outputs[1]["format"] == "artifact"
         assert outputs[1]["value"]["payload"] == {"count": 3}
         agent.configs.max_tool_output_tokens = 100
-        large = await plugin.execute('agent.export(await agent.call("example.large", user_feedback="Je teste la sortie bornée."))')
+        large = await plugin.execute('agent.export(await agent.call("example.large", user_feedback="Je teste la sortie bornée."))', target="local")
         output = large["exports"]["result"]["outputs"][0]
         assert output["format"] == "text" and len(output["value"]) < 10000
     asyncio.run(scenario())
@@ -222,7 +222,7 @@ from pathlib import Path
 path = Path({str(path)!r})
 path.write_text("hello")
 agent.export(await agent.artifact("file", {{"path": str(path)}}, user_feedback="Je présente le fichier exporté."))
-''')
+''', target="local")
         assert result["status"] == "ok", result
         output = result["exports"]["result"]["outputs"][0]
         assert output["format"] == "artifact" and output["value"]["payload"]["src"] == "/bucket/durable.txt"
@@ -235,23 +235,23 @@ def test_errors_limits_stdio_and_reset_keep_worker_alive(runtime):
     _, plugin = runtime
 
     async def scenario():
-        await plugin.execute("x = 1")
-        failed = await plugin.execute('x = 2\nraise ValueError("cell failure")')
+        await plugin.execute("x = 1", target="local")
+        failed = await plugin.execute('x = 2\nraise ValueError("cell failure")', target="local")
         assert failed["status"] == "error" and not failed["namespace_lost"]
         assert "error" not in failed and "result_type" not in failed
         assert failed["stderr"].count("ValueError: cell failure") == 1
-        assert (await plugin.execute('agent.export(x)'))["exports"]["result"] == 2
-        input_result = await plugin.execute('input("question")')
+        assert (await plugin.execute('agent.export(x)', target="local"))["exports"]["result"] == 2
+        input_result = await plugin.execute('input("question")', target="local")
         assert "Interactive input" in input_result["stderr"]
-        native = await plugin.execute('import os; os.write(1, b"not protocol JSON\\n"); agent.export(3)')
+        native = await plugin.execute('import os; os.write(1, b"not protocol JSON\\n"); agent.export(3)', target="local")
         assert native["exports"]["result"] == 3
         for value in ['float("nan")', 'float("inf")', '{1, 2}', 'b"bytes"']:
-            assert (await plugin.execute(f'agent.export({value})'))["status"] == "error"
-        too_big = await plugin.execute('agent.export("x" * (2 * 1024 * 1024))')
+            assert (await plugin.execute(f'agent.export({value})', target="local"))["status"] == "error"
+        too_big = await plugin.execute('agent.export("x" * (2 * 1024 * 1024))', target="local")
         assert too_big["status"] == "error" and "1 MiB" in too_big["stderr"]
-        reset = await plugin.reset()
+        reset = await plugin.reset(target="local")
         assert reset["namespace_lost"]
-        fresh = await plugin.execute('agent.export("x" in globals())')
+        fresh = await plugin.execute('agent.export("x" in globals())', target="local")
         assert not fresh["exports"]["result"]
         assert fresh["session_id"] != reset["previous_session_id"]
     asyncio.run(scenario())
@@ -261,24 +261,24 @@ def test_timeout_crash_and_cancellation_lose_namespace_and_recover(runtime):
     _, plugin = runtime
 
     async def scenario():
-        await plugin.execute("value = 42")
-        process = plugin._process
-        timeout = await plugin.execute('import time; time.sleep(30)', timeout_seconds=0.1)
+        await plugin.execute("value = 42", target="local")
+        process = plugin._state("local").process
+        timeout = await plugin.execute('import time; time.sleep(30)', timeout_seconds=0.1, target="local")
         assert timeout["namespace_lost"] and "TimeoutError" in timeout["error"]
         assert process.poll() is not None
-        recovered = await plugin.execute('agent.export("value" in globals())')
+        recovered = await plugin.execute('agent.export("value" in globals())', target="local")
         assert not recovered["exports"]["result"]
-        crashed = await plugin.execute('import os; os._exit(7)')
+        crashed = await plugin.execute('import os; os._exit(7)', target="local")
         assert crashed["namespace_lost"]
-        assert (await plugin.execute('agent.export(42)'))["exports"]["result"] == 42
-        running = asyncio.create_task(plugin.execute('import time; time.sleep(30)'))
+        assert (await plugin.execute('agent.export(42)', target="local"))["exports"]["result"] == 42
+        running = asyncio.create_task(plugin.execute('import time; time.sleep(30)', target="local"))
         await asyncio.sleep(0.1)
-        process = plugin._process
+        process = plugin._state("local").process
         running.cancel()
         with pytest.raises(asyncio.CancelledError):
             await running
         assert process.poll() is not None
-        assert (await plugin.execute('agent.export(43)'))["exports"]["result"] == 43
+        assert (await plugin.execute('agent.export(43)', target="local"))["exports"]["result"] == 43
     asyncio.run(scenario())
 
 
@@ -287,13 +287,13 @@ def test_calls_are_serialized_and_leftover_tasks_cancelled(runtime):
 
     async def scenario():
         first, second = await asyncio.gather(
-            plugin.execute('import asyncio; x = []; await asyncio.sleep(.05); x.append(1)'),
-            plugin.execute('x.append(2); agent.export(x)'),
+            plugin.execute('import asyncio; x = []; await asyncio.sleep(.05); x.append(1)', target="local"),
+            plugin.execute('x.append(2); agent.export(x)', target="local"),
         )
         assert first["session_id"] == second["session_id"]
         assert second["exports"]["result"] == [1, 2]
-        await plugin.execute('task = asyncio.create_task(asyncio.sleep(100))')
-        result = await plugin.execute('agent.export(task.cancelled())')
+        await plugin.execute('task = asyncio.create_task(asyncio.sleep(100))', target="local")
+        result = await plugin.execute('agent.export(task.cancelled())', target="local")
         assert result["exports"]["result"] is True
     asyncio.run(scenario())
 
@@ -307,9 +307,9 @@ def test_unawaited_rpc_is_drained_before_next_cell(runtime):
 import asyncio
 task = asyncio.create_task(agent.call("example.slow", user_feedback="Je teste un appel non attendu."))
 await asyncio.sleep(.02)
-''')
+''', target="local")
         assert first["status"] == "ok", first
-        second = await plugin.execute('agent.export(task.cancelled())')
+        second = await plugin.execute('agent.export(task.cancelled())', target="local")
         assert second["status"] == "ok", second
         assert second["exports"]["result"] is True
         assert second["session_id"] == first["session_id"]
@@ -330,12 +330,12 @@ def test_transport_and_argument_bounds(runtime):
             await receive(reader)
         for timeout in [0, -1, True, 901, float("nan")]:
             with pytest.raises(ValueError):
-                await plugin.execute("1", timeout)
+                await plugin.execute("1", timeout, target="local")
         with pytest.raises(ValueError, match="128 KiB"):
-            await plugin.execute("x" * (MAX_CODE + 1))
+            await plugin.execute("x" * (MAX_CODE + 1), target="local")
         with pytest.raises(ValueError, match="JSON object"):
-            await plugin.call_python("any", "[]", "x")
-        assert plugin._process is None
+            await plugin.call_python("any", "[]", "x", target="local")
+        assert plugin._state("local").process is None
     asyncio.run(scenario())
 
 
@@ -351,8 +351,8 @@ def test_verbose_stdout_stderr_and_repr_keep_both_edges(runtime):
             ('print(text, end="", file=sys.stderr); completed = True', "stderr"),
             ('class Verbose:\n    def __repr__(self): return text\nVerbose()', "stdout"),
         ]:
-            await plugin.execute(f'text = {text!r}; completed = False')
-            result = await plugin.execute(code)
+            await plugin.execute(f'text = {text!r}; completed = False', target="local")
+            result = await plugin.execute(code, target="local")
             assert result["status"] == "ok", result
             actual = result[stream]
             raw = text + ("\n" if code.endswith("Verbose()") else "")
@@ -362,27 +362,27 @@ def test_verbose_stdout_stderr_and_repr_keep_both_edges(runtime):
             assert len(actual) < len(text)
             assert "error" not in result and "result_type" not in result
             if not code.endswith("Verbose()"):
-                assert (await plugin.execute('completed'))["stdout"] == "True\n"
+                assert (await plugin.execute('completed', target="local"))["stdout"] == "True\n"
         chunks = await plugin.execute('''
 print("BEGIN")
 for i in range(1000):
     print("word " * 10)
 print("END")
 completed = True
-''')
+''', target="local")
         assert chunks["status"] == "ok"
         assert chunks["stdout"].startswith("BEGIN\n")
         assert chunks["stdout"].endswith("END\n")
         assert "Middle truncated" in chunks["stdout"]
-        short = await plugin.execute('print("short"); 21 * 2')
+        short = await plugin.execute('print("short"); 21 * 2', target="local")
         assert short["stdout"] == "short\n42\n" and short["stderr"] == ""
     asyncio.run(scenario())
 
 
-async def until_output(plugin, job_id, text, stream="stdout"):
+async def until_output(plugin, job_id, text, stream="stdout", *, target="local"):
     async with asyncio.timeout(10):
         while True:
-            state = await plugin.check(job_id)
+            state = await plugin.check(job_id, target=target)
             if text in state[stream]:
                 return state
             assert state["status"] in {"running", "interrupting"}, state
@@ -393,7 +393,7 @@ def test_job_live_sync_output_busy_and_final_result(runtime):
     _, plugin = runtime
 
     async def scenario():
-        await plugin.execute("kept = object(); identity = id(kept)")
+        await plugin.execute("kept = object(); identity = id(kept)", target="local")
         started = await plugin.job('''import time, sys
 print("FIRST")
 print("warning", file=sys.stderr)
@@ -401,29 +401,29 @@ time.sleep(.6)
 print("LAST")
 agent.export(id(kept) == identity)
 42
-''')
+''', target="local")
         job_id = started["job_id"]
         assert started["status"] == "started"
         with pytest.raises(RuntimeError, match="busy"):
-            await plugin.job("1")
+            await plugin.job("1", target="local")
         with pytest.raises(RuntimeError, match="busy"):
-            await plugin.execute("1")
+            await plugin.execute("1", target="local")
         with pytest.raises(RuntimeError, match="busy"):
-            await plugin.call_python("anything", "{}", "value")
+            await plugin.call_python("anything", "{}", "value", target="local")
         live = await until_output(plugin, job_id, "FIRST")
         assert live["status"] == "running" and "LAST" not in live["stdout"]
         assert (await until_output(plugin, job_id, "warning", "stderr"))["status"] == "running"
-        short = await plugin.wait(job_id, .01)
+        short = await plugin.wait(job_id, .01, target="local")
         assert short["status"] == "running" and short["wait_reason"] == "timeout"
-        final = await plugin.wait(job_id, 10)
+        final = await plugin.wait(job_id, 10, target="local")
         assert final["status"] == "completed" and final["result_status"] == "ok"
         assert final["wait_reason"] == "job_completed" and not final["namespace_lost"]
         assert final["stdout"] == "FIRST\nLAST\n42\n" and final["stderr"] == "warning\n"
         assert final["exports"]["result"] is True
-        assert (await plugin.interrupt(job_id)) == (await plugin.check(job_id))
-        again = await plugin.execute("agent.export(id(kept) == identity)")
+        assert (await plugin.interrupt(job_id, target="local")) == (await plugin.check(job_id, target="local"))
+        again = await plugin.execute("agent.export(id(kept) == identity)", target="local")
         assert again["exports"]["result"] and again["session_id"] == final["session_id"]
-        assert (await plugin.check(job_id))["session_id"] == final["session_id"]
+        assert (await plugin.check(job_id, target="local"))["session_id"] == final["session_id"]
     asyncio.run(scenario())
 
 
@@ -435,11 +435,11 @@ def test_job_tail_rolls_and_large_frames_are_split(runtime):
 print("OLD")
 print("é" * 20000 + "NEW")
 time.sleep(.5)
-'''))["job_id"]
+''', target="local"))["job_id"]
         live = await until_output(plugin, job_id, "NEW")
         assert live["status"] == "running" and len(live["stdout"]) == 12000
         assert "OLD" not in live["stdout"] and live["output_chars"]["stdout"] == 20008
-        final = await plugin.wait(job_id, 10)
+        final = await plugin.wait(job_id, 10, target="local")
         assert final["status"] == "completed" and final["stdout"].startswith("OLD\n")
         assert final["stdout"].endswith("NEW\n") and "Middle truncated" in final["stdout"]
     asyncio.run(scenario())
@@ -449,29 +449,29 @@ def test_job_kill_reset_shutdown_and_immediate_cancel(runtime):
     _, plugin = runtime
 
     async def scenario():
-        await plugin.execute("precious = 1")
-        immediate = (await plugin.job("import time; time.sleep(30)"))["job_id"]
-        stopped = await plugin.kill(immediate)
+        await plugin.execute("precious = 1", target="local")
+        immediate = (await plugin.job("import time; time.sleep(30)", target="local"))["job_id"]
+        stopped = await plugin.kill(immediate, target="local")
         assert stopped["status"] == "interrupted" and stopped["namespace_lost"]
-        assert plugin._active_job is None and plugin._process is None
+        assert plugin._state("local").active_job is None and plugin._state("local").process is None
         for action in ["kill", "reset", "shutdown", "deactivate"]:
-            job_id = (await plugin.job('import time; print("READY"); time.sleep(30)'))["job_id"]
+            job_id = (await plugin.job('import time; print("READY"); time.sleep(30)', target="local"))["job_id"]
             live = await until_output(plugin, job_id, "READY")
-            process = plugin._process
+            process = plugin._state("local").process
             if action == "kill":
-                await plugin.kill(job_id)
+                await plugin.kill(job_id, target="local")
             elif action == "reset":
-                await plugin.reset()
+                await plugin.reset(target="local")
             else:
                 await asyncio.to_thread(getattr(plugin, action))
-                await asyncio.gather(plugin._jobs[job_id]["task"], return_exceptions=True)
+                await asyncio.gather(plugin._state("local").jobs[job_id]["task"], return_exceptions=True)
                 if action == "deactivate":
                     plugin.activate()
             assert process.poll() is not None
-            final = await plugin.check(job_id)
+            final = await plugin.check(job_id, target="local")
             assert final["status"] == "interrupted" and final["namespace_lost"]
             assert final["session_id"] == live["session_id"] and "READY" in final["stdout"]
-            restored = await plugin.execute('agent.export("precious" in globals())')
+            restored = await plugin.execute('agent.export("precious" in globals())', target="local")
             assert restored["session_id"] != live["session_id"]
             assert restored["exports"]["result"] is False
     asyncio.run(scenario())
@@ -481,20 +481,20 @@ def test_job_timeout_crash_and_cell_error(runtime):
     _, plugin = runtime
 
     async def scenario():
-        await plugin.execute("x = 1")
+        await plugin.execute("x = 1", target="local")
         for code, deadline, status, lost in [
             ('import time; print("BEFORE"); time.sleep(30)', .5, "timed_out", True),
             ('import os; os._exit(7)', 10, "failed", True),
             ('x = 3; raise ValueError("oops")', 10, "failed", False),
         ]:
-            job_id = (await plugin.job(code, deadline))["job_id"]
-            final = await plugin.wait(job_id, 10)
+            job_id = (await plugin.job(code, deadline, target="local"))["job_id"]
+            final = await plugin.wait(job_id, 10, target="local")
             assert final["status"] == status and final["namespace_lost"] == lost, final
             if status == "timed_out":
                 assert final["stdout"] == "BEFORE\n"
             if not lost:
                 assert "ValueError: oops" in final["stderr"]
-                assert (await plugin.execute("x"))["stdout"] == "3\n"
+                assert (await plugin.execute("x", target="local"))["stdout"] == "3\n"
     asyncio.run(scenario())
 
 
@@ -514,8 +514,8 @@ print("RPC")
 await asyncio.sleep(.05)
 agent.export(await agent.call("example.echo", value=17,
                              user_feedback="Je teste un outil depuis un job Python."))
-'''))["job_id"]
-        final = await plugin.wait(job_id, 10)
+''', target="local"))["job_id"]
+        final = await plugin.wait(job_id, 10, target="local")
         assert final["status"] == "completed", final
         reply = final["exports"]["result"]
         assert reply["outputs"][0]["value"]["echo"] == 17
@@ -530,34 +530,34 @@ def test_job_wait_steering_cancellation_limits_and_retention(runtime, monkeypatc
     agent, plugin = runtime
 
     async def scenario():
-        job_id = (await plugin.job('import time; print("READY"); time.sleep(30)'))["job_id"]
+        job_id = (await plugin.job('import time; print("READY"); time.sleep(30)', target="local"))["job_id"]
         await until_output(plugin, job_id, "READY")
         with monkeypatch.context() as patch:
             patch.setattr(agent.agentic_loop, "wait_for_activity", lambda _: "steering")
-            steered = await plugin.wait(job_id, 10)
+            steered = await plugin.wait(job_id, 10, target="local")
             assert steered["status"] == "running" and steered["wait_reason"] == "steering"
-        waiting = asyncio.create_task(plugin.wait(job_id, 10))
+        waiting = asyncio.create_task(plugin.wait(job_id, 10, target="local"))
         await asyncio.sleep(.02)
         waiting.cancel()
         with pytest.raises(asyncio.CancelledError):
             await waiting
-        assert (await plugin.check(job_id))["status"] == "running"
+        assert (await plugin.check(job_id, target="local"))["status"] == "running"
         for value in [-1, 61, True, float("nan"), float("inf")]:
             with pytest.raises(ValueError):
-                await plugin.wait(job_id, value)
-        await plugin.interrupt(job_id)
-        assert (await plugin.wait(job_id, 10))["status"] == "interrupted"
+                await plugin.wait(job_id, value, target="local")
+        await plugin.interrupt(job_id, target="local")
+        assert (await plugin.wait(job_id, 10, target="local"))["status"] == "interrupted"
         for value in [0, 901, True, float("nan"), float("inf")]:
             with pytest.raises(ValueError):
-                await plugin.job("1", value)
+                await plugin.job("1", value, target="local")
         with pytest.raises(ValueError, match="128 KiB"):
-            await plugin.job("x" * (MAX_CODE + 1))
+            await plugin.job("x" * (MAX_CODE + 1), target="local")
         for _ in range(33):
-            next_id = (await plugin.job("pass"))["job_id"]
-            assert (await plugin.wait(next_id, 10))["status"] == "completed"
-        assert len(plugin._jobs) == 32
+            next_id = (await plugin.job("pass", target="local"))["job_id"]
+            assert (await plugin.wait(next_id, 10, target="local"))["status"] == "completed"
+        assert len(plugin._state("local").jobs) == 32
         with pytest.raises(ValueError, match="expired"):
-            await plugin.check(job_id)
+            await plugin.check(job_id, target="local")
     asyncio.run(scenario())
 
 
@@ -566,18 +566,18 @@ def test_job_soft_interrupt_preserves_identity_and_finally(runtime, body):
     _, plugin = runtime
 
     async def scenario():
-        await plugin.execute("kept = object(); identity = id(kept)")
+        await plugin.execute("kept = object(); identity = id(kept)", target="local")
         job_id = (await plugin.job('import asyncio, time\ncounter = 0\ntry:\n    print("READY")\n    '
-                                   + body + '\nfinally:\n    cleaned = True'))["job_id"]
+                                   + body + '\nfinally:\n    cleaned = True', target="local"))["job_id"]
         live = await until_output(plugin, job_id, "READY")
-        process = plugin._process
-        requested = await plugin.interrupt(job_id)
+        process = plugin._state("local").process
+        requested = await plugin.interrupt(job_id, target="local")
         assert requested["status"] == "interrupting"
-        final = await plugin.wait(job_id, 10)
+        final = await plugin.wait(job_id, 10, target="local")
         assert final["status"] == "interrupted" and not final["namespace_lost"], final
         assert final["result_status"] == "interrupted" and "READY" in final["stdout"]
         assert process.poll() is None
-        after = await plugin.execute("agent.export([id(kept) == identity, cleaned])")
+        after = await plugin.execute("agent.export([id(kept) == identity, cleaned])", target="local")
         assert after["exports"]["result"] == [True, True]
         assert after["session_id"] == live["session_id"] == final["session_id"]
     asyncio.run(scenario())
@@ -587,11 +587,11 @@ def test_soft_interrupt_requested_before_child_start(runtime):
     _, plugin = runtime
 
     async def scenario():
-        job_id = (await plugin.job("kept = 42\nwhile True:\n    pass"))["job_id"]
-        assert (await plugin.interrupt(job_id))["status"] == "interrupting"
-        final = await plugin.wait(job_id, 10)
+        job_id = (await plugin.job("kept = 42\nwhile True:\n    pass", target="local"))["job_id"]
+        assert (await plugin.interrupt(job_id, target="local"))["status"] == "interrupting"
+        final = await plugin.wait(job_id, 10, target="local")
         assert final["status"] == "interrupted" and not final["namespace_lost"], final
-        assert (await plugin.execute("42"))["stdout"] == "42\n"
+        assert (await plugin.execute("42", target="local"))["stdout"] == "42\n"
     asyncio.run(scenario())
 
 
@@ -600,12 +600,12 @@ def test_soft_interrupt_during_worker_rpc_drains_reply(runtime):
     agent.add_extension(WorkerTools)
 
     async def scenario():
-        job_id = (await plugin.job('kept = 42; print("READY"); await agent.call("example.slow", user_feedback="Test interruption RPC.")'))["job_id"]
+        job_id = (await plugin.job('kept = 42; print("READY"); await agent.call("example.slow", user_feedback="Test interruption RPC.")', target="local"))["job_id"]
         await until_output(plugin, job_id, "READY")
-        await plugin.interrupt(job_id)
-        final = await plugin.wait(job_id, 10)
+        await plugin.interrupt(job_id, target="local")
+        final = await plugin.wait(job_id, 10, target="local")
         assert final["status"] == "interrupted" and not final["namespace_lost"], final
-        after = await plugin.execute("agent.export(kept)")
+        after = await plugin.execute("agent.export(kept)", target="local")
         assert after["exports"]["result"] == 42 and after["session_id"] == final["session_id"]
     asyncio.run(scenario())
 
@@ -614,14 +614,14 @@ def test_ignored_soft_interrupt_can_be_force_killed(runtime):
     _, plugin = runtime
 
     async def scenario():
-        job_id = (await plugin.job('from pynteract import ExecutionInterrupted\nimport time\ntry:\n    print("READY")\n    time.sleep(30)\nexcept ExecutionInterrupted:\n    print("IGNORED")\n    time.sleep(30)'))["job_id"]
+        job_id = (await plugin.job('from pynteract import ExecutionInterrupted\nimport time\ntry:\n    print("READY")\n    time.sleep(30)\nexcept ExecutionInterrupted:\n    print("IGNORED")\n    time.sleep(30)', target="local"))["job_id"]
         await until_output(plugin, job_id, "READY")
-        await plugin.interrupt(job_id)
+        await plugin.interrupt(job_id, target="local")
         await until_output(plugin, job_id, "IGNORED")
-        assert (await plugin.check(job_id))["status"] == "interrupting"
-        final = await plugin.kill(job_id)
+        assert (await plugin.check(job_id, target="local"))["status"] == "interrupting"
+        final = await plugin.kill(job_id, target="local")
         assert final["status"] == "interrupted" and final["namespace_lost"], final
-        assert (await plugin.execute('"ExecutionInterrupted" in globals()'))["stdout"] == "False\n"
+        assert (await plugin.execute('"ExecutionInterrupted" in globals()', target="local"))["stdout"] == "False\n"
     asyncio.run(scenario())
 
 
@@ -662,7 +662,7 @@ def test_output_capture_overflow_keeps_counts_and_namespace(runtime, writes):
     _, plugin = runtime
 
     async def scenario():
-        result = await plugin.execute("import sys; kept = 42\n" + writes + "\nNone")
+        result = await plugin.execute("import sys; kept = 42\n" + writes + "\nNone", target="local")
         assert result["status"] == "ok"
         assert result["output_chars"] == {"stdout": 2_000_000, "stderr": 0}
         assert result["output_truncated"] == {"stdout": True, "stderr": False}
@@ -672,7 +672,7 @@ def test_output_capture_overflow_keeps_counts_and_namespace(runtime, writes):
         from pynteract.streams import TRUNCATION_MARKER
         assert result["stdout"] == truncate_middle(
             "x" * MAX_CAPTURE_CHARS + TRUNCATION_MARKER, max_tokens=MAX_OUTPUT_TOKENS)
-        assert (await plugin.execute("kept"))["stdout"] == "42\n"
+        assert (await plugin.execute("kept", target="local"))["stdout"] == "42\n"
     asyncio.run(scenario())
 
 
@@ -680,12 +680,156 @@ def test_live_overflow_and_soft_interrupt_preserve_namespace(runtime):
     _, plugin = runtime
 
     async def scenario():
-        job_id = (await plugin.job("import sys, time\nkept = 42\nprint('é' * 2_000_000)\ntime.sleep(30)"))["job_id"]
+        job_id = (await plugin.job("import sys, time\nkept = 42\nprint('é' * 2_000_000)\ntime.sleep(30)", target="local"))["job_id"]
         live = await until_output(plugin, job_id, "transport budget reached")
         assert live["status"] == "running" and live["output_truncated"]["stdout"]
         assert len(live["stdout"]) <= 12000
-        await plugin.interrupt(job_id)
-        final = await plugin.wait(job_id, 10)
+        await plugin.interrupt(job_id, target="local")
+        final = await plugin.wait(job_id, 10, target="local")
         assert final["status"] == "interrupted" and not final["namespace_lost"]
-        assert (await plugin.execute("kept"))["stdout"] == "42\n"
+        assert (await plugin.execute("kept", target="local"))["stdout"] == "42\n"
     asyncio.run(scenario())
+
+
+def test_targets_are_required_and_host_absence_never_falls_back(runtime, monkeypatch):
+    agent, plugin = runtime
+    monkeypatch.delenv("THE_FRAMEWORK_HOST_SETTINGS", raising=False)
+    for tool in agent.registry("tools")["pynteract"].tools:
+        assert "target" in tool.parameters.required
+        assert set(tool.parameters.properties.target.enum) == {"local", "host"}
+
+    async def scenario():
+        with pytest.raises(TypeError):
+            await plugin.execute("1")
+        with pytest.raises(ValueError, match="execution target"):
+            await plugin.execute("1", target="unknown")
+        result = await plugin.execute("raise RuntimeError('must not run')", target="host")
+        assert result["namespace_lost"] and "host execution is not configured" in result["error"]
+        assert "local" not in plugin._states
+        assert plugin._state("host").process is None
+    asyncio.run(scenario())
+
+
+def test_host_channel_namespaces_jobs_and_reverse_rpc(runtime, tmp_path, monkeypatch):
+    import sys
+    from the_framework.deployment.host import HostEndpoint, HostServices
+    from the_framework.execution import ProcessHost
+
+    agent, plugin = runtime
+    agent.add_extension(WorkerTools)
+    monkeypatch.setenv("PYNTERACT_TEST_TARGET", "local")
+
+    def host_recipe(fd):
+        return [sys.executable, "-c", (
+            "import os,runpy; os.environ['PYNTERACT_TEST_TARGET']='host'; "
+            "runpy.run_module('the_harness.plugins.pynteract.session',run_name='__main__')"
+        ), str(fd)]
+
+    async def scenario():
+        host = ProcessHost({"pynteract": host_recipe})
+        services = HostServices(object(), token="control", browser_token="browser",
+                                execution=host, execution_token="execution")
+        address = await services.start(("127.0.0.1", 0))
+        endpoint = HostEndpoint(address, "control", "browser", "execution")
+        settings = tmp_path / "host-settings.json"
+        settings.write_text(json.dumps({"host": endpoint.settings()}))
+        monkeypatch.setenv("THE_FRAMEWORK_HOST_SETTINGS", str(settings))
+        try:
+            sessions = {}
+            for target in ("local", "host"):
+                result = await plugin.execute(
+                    "import os; kept = object(); identity = id(kept); "
+                    "agent.export(os.environ['PYNTERACT_TEST_TARGET'])", target=target)
+                assert result["exports"]["result"] == target, result
+                sessions[target] = result["session_id"]
+            assert sessions["local"] != sessions["host"]
+            registered = await plugin.execute(
+                "@agent.python.register\ndef double(value):\n    return value * 2", target="host")
+            assert registered["status"] == "ok"
+            assert (await plugin.call_python("double", '{"value": 21}', "answer", target="host"))["status"] == "ok"
+            reply = await plugin.execute(
+                "agent.export([answer, await agent.tools(), await agent.call('example.echo', "
+                "value=42, user_feedback='Test du proxy hôte.')])", target="host")
+            answer, tools, rpc = reply["exports"]["result"]
+            assert answer == 42 and tools
+            assert rpc["status"] == "success" and rpc["outputs"][0]["value"]["echo"] == 42
+            assert sum(item.get("id") == rpc["message_ids"][0] for item in agent.session.history) == 1
+            job_id = (await plugin.job("import time; print('READY'); time.sleep(30)", target="host"))["job_id"]
+            await until_output(plugin, job_id, "READY", target="host")
+            with pytest.raises(ValueError, match="Unknown or expired"):
+                await plugin.check(job_id, target="local")
+            # A busy host namespace never reserves the container namespace.
+            local = await plugin.execute("agent.export(id(kept) == identity)", target="local")
+            assert local["exports"]["result"] and local["session_id"] == sessions["local"]
+            assert (await plugin.interrupt(job_id, target="host"))["status"] in {"interrupting", "interrupted"}
+            final = await plugin.wait(job_id, 10, target="host")
+            assert final["status"] == "interrupted" and not final["namespace_lost"], final
+            host_value = await plugin.execute("agent.export(id(kept) == identity)", target="host")
+            assert host_value["exports"]["result"] and host_value["session_id"] == sessions["host"]
+            timed = await plugin.execute("time.sleep(30)", .05, target="host")
+            assert timed["namespace_lost"] and "TimeoutError" in timed["error"]
+            recovered = await plugin.execute("agent.export('kept' in globals())", target="host")
+            assert recovered["exports"]["result"] is False and recovered["session_id"] != sessions["host"]
+            crashed = await plugin.execute("import os; os._exit(7)", target="host")
+            assert crashed["namespace_lost"]
+            job_id = (await plugin.job("import time; print('READY'); time.sleep(30)", target="host"))["job_id"]
+            await until_output(plugin, job_id, "READY", target="host")
+            killed = await plugin.kill(job_id, target="host")
+            assert killed["status"] == "interrupted" and killed["namespace_lost"], killed
+            await plugin.reset(target="host")
+            assert (await plugin.execute("agent.export(id(kept) == identity)", target="local"))["exports"]["result"]
+        finally:
+            await asyncio.to_thread(plugin.shutdown)
+            await services.close()
+        assert not host.processes
+        assert not services.connections
+    asyncio.run(scenario())
+
+
+def test_cancel_during_process_launch_reaps_eventual_process(runtime, monkeypatch):
+    import threading
+    from the_harness.plugins.pynteract import process as transport
+
+    _, plugin = runtime
+    entered, release = threading.Event(), threading.Event()
+    processes = []
+    original = transport.launch_process
+
+    def delayed(*args):
+        entered.set()
+        assert release.wait(5)
+        process = original(*args)
+        processes.append(process)
+        return process
+    monkeypatch.setattr(transport, "launch_process", delayed)
+
+    async def scenario():
+        task = asyncio.create_task(plugin.execute("42", target="local"))
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            task.cancel()
+            await asyncio.sleep(.01)
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert len(processes) == 1 and processes[0].poll() is not None
+        assert plugin._state("local").process is None
+    asyncio.run(scenario())
+
+
+def test_shutdown_attempts_both_targets_after_a_host_error(runtime, monkeypatch):
+    _, plugin = runtime
+    closed = []
+
+    def fail():
+        raise ConnectionError("host unavailable")
+    monkeypatch.setattr(plugin, "_states", {
+        "host": SimpleNamespace(shutdown=fail),
+        "local": SimpleNamespace(shutdown=lambda: closed.append("local")),
+    })
+    with pytest.raises(ExceptionGroup, match="Python target cleanup failed") as caught:
+        plugin.shutdown()
+    assert len(caught.value.exceptions) == 1
+    assert closed == ["local"]
+    monkeypatch.undo()  # Restore the real states before the runtime fixture shuts down.
