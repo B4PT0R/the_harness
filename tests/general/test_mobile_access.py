@@ -203,3 +203,28 @@ def test_shared_settings_do_not_admit_other_plugin_operations(path):
     from the_harness.plugins.client_remote.policy import RemoteDesktopAccess
     assert not mobile_api_allowed("PUT", path)
     assert not RemoteDesktopAccess().allowed("PUT", path)
+
+
+def test_host_managed_network_never_invokes_tailscale(tmp_path, monkeypatch):
+    from the_harness.plugins.client_remote import network as module
+
+    def forbidden(*args):
+        raise AssertionError("container must not manage host Tailscale")
+    monkeypatch.setattr(module.tailscale, "read_status", forbidden)
+    monkeypatch.setattr(module.tailscale, "read_serve_status", forbidden)
+    monkeypatch.setattr(module.tailscale, "configure_serve", forbidden)
+    network = PrivateNetwork(tmp_path, "http://127.0.0.1:48887", managed_endpoint=ENDPOINT + "/")
+    network.start()
+    assert network.endpoint == ENDPOINT
+    assert network.status()["managed"] is True
+    assert network.status()["enabled"] is True
+    for enabled in (True, False):
+        with pytest.raises(RuntimeError, match="managed by the host"):
+            network.set_enabled(enabled)
+    assert not network.path.exists()
+
+
+@pytest.mark.parametrize("endpoint", ["http://computer.example.ts.net", "https://example.com", "https://computer.ts.net/path", "https://user@computer.ts.net", "https://computer.ts.net:444"])
+def test_managed_endpoint_requires_private_origin(tmp_path, endpoint):
+    with pytest.raises(ValueError, match="Tailscale"):
+        PrivateNetwork(tmp_path, managed_endpoint=endpoint)

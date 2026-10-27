@@ -97,3 +97,34 @@ runner exit75 handoff, unchanged canonical session identity and startup rollback
 No real Harness service cutover has been performed. Linux Docker is empirically
 tested; Windows/macOS portability remains unverified, especially the application's
 desktop/plugin dependencies and engine filesystem/routing behavior.
+
+## Existing desktop deployment
+
+`python -m the_harness.docker_process` is the host composition that reuses the
+already-running desktop browser daemon. Pass explicit `--root`, `--runtime`,
+`--machine-root`, `--host-bind` and repeatable `--project` inputs. It holds the
+normal machine server lease, maintains discovery and drains Docker on SIGTERM;
+it does not own or stop the browser. Its image recipe includes Node/npm for
+surface candidate builds as well as basic local execution tools.
+
+For an editable mounted source tree, set `THE_HARNESS_PROJECT_ROOT` in the
+runtime environment. This selects source assets, default tool working directory
+and isolated surface builds, **not** Python import code: backend activation still
+requires a wheel/image rebuild. The directory must contain Harness source assets.
+The optional `THE_HARNESS_TTS_PYTHON` and `THE_HARNESS_DOCUMENTS_PYTHON` select
+explicit provisioned interpreters when the corresponding saved plugin setting
+is empty. Interpreter dependencies and model files must be deliberately mounted.
+
+`BackendRuntime.mounts` preserves specific absolute paths when necessary (for
+example existing saved document paths or voice models). Each target maps to
+`{"source": "/explicit/host/path", "readonly": true}`; readonly is the default.
+Avoid overlapping mounts and never bind the whole home or Docker socket merely
+for convenience. A host-configured `options.managed_remote_endpoint` can retain
+an existing private HTTPS Tailscale Serve origin without a Tailscale daemon in
+the container; the host remains responsible for its actual route and availability.
+Changing that route through the container UI is intentionally refused.
+
+The production-like clone has verified real noninteractive model authentication,
+local authenticated HTTP, the existing host browser bridge, TTS/Docling imports
+and an isolated surface build. No new surface was published. These are separate
+from the network-free validation proof and from actual production cutover.

@@ -33,6 +33,7 @@ def create_app(
     browser_runtime_root=None,
     client_remote_root=None,
     advertised_remote_endpoint=None,
+    managed_remote_endpoint=None,
 ):
     if data_root is not None:
         expected = Path(data_root) / "session.json"
@@ -60,6 +61,7 @@ def create_app(
             },
             "client_remote": {
                 "storage_root": client_remote_root,
+                "managed_endpoint": None if validation else managed_remote_endpoint,
                 "advertised_endpoint": advertised_remote_endpoint,
             },
         },

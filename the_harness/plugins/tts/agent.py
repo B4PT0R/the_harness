@@ -40,7 +40,8 @@ class TTSExtension(AgentExtension):
             self._temporary.cleanup()
 
     async def _synthesize(self, text, model, output):
-        python = Path(self.config.python).expanduser() if self.config.python else RUNTIME / ".venv/bin/python"
+        configured = self.config.python or os.environ.get("THE_HARNESS_TTS_PYTHON")
+        python = Path(configured).expanduser() if configured else RUNTIME / ".venv/bin/python"
         if not python.is_file():
             raise RuntimeError("Piper runtime missing. Run: uv sync --project the_harness/plugins/tts/runtime --frozen")
         with (output.parent / "piper.log").open("wb") as log:

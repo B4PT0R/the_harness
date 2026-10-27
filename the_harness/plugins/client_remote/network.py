@@ -10,10 +10,18 @@ from the_framework.utils.persistence import atomic_text_writer
 
 
 class PrivateNetwork:
-    def __init__(self, root, origin=None):
+    def __init__(self, root, origin=None, *, managed_endpoint=None):
         self.path = Path(root) / "remote-access.json"
         self.port = urlsplit(origin).port if origin else None
-        self.endpoint = None
+        if managed_endpoint is not None:
+            parsed = urlsplit(managed_endpoint)
+            if (parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith(".ts.net")
+                    or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+                    or parsed.username or parsed.password or parsed.port not in (None, 443)):
+                raise ValueError("managed endpoint must be a private HTTPS Tailscale origin")
+            managed_endpoint = managed_endpoint.rstrip("/")
+        self.managed_endpoint = managed_endpoint
+        self.endpoint = managed_endpoint
         self.error = None
         self.settings = self.read(self.path)
 
@@ -36,6 +44,8 @@ class PrivateNetwork:
         return current
 
     def start(self):
+        if self.managed_endpoint is not None:
+            return
         if self.settings.get("enabled"):
             try:
                 endpoint = tailscale.endpoint_from_status(tailscale.read_status())
@@ -44,6 +54,9 @@ class PrivateNetwork:
                 self.error = str(error)
 
     def status(self):
+        if self.managed_endpoint is not None:
+            return {"enabled": True, "endpoint": self.endpoint, "port": self.port,
+                    "available": True, "serve_ready": True, "managed": True, "error": None}
         result = {"enabled": self.endpoint is not None, "endpoint": self.endpoint,
                   "port": self.port, "available": False, "error": self.error}
         try:
@@ -56,6 +69,8 @@ class PrivateNetwork:
         return result
 
     def set_enabled(self, enabled):
+        if self.managed_endpoint is not None:
+            raise RuntimeError("Private access is managed by the host deployment")
         if enabled:
             if self.port is None:
                 raise RuntimeError("The local server port is unavailable")

@@ -29,7 +29,10 @@ def build_service(context, runtime):
         event_subprotocol=REMOTE_EVENT_SUBPROTOCOL,
         policy=policy, desktop_access=desktop_access,
     )
-    service.network = PrivateNetwork(path.parent, context.get("origin"))
+    endpoint = options.get("managed_endpoint")
+    if endpoint is not None:
+        endpoint = ClientRemoteService._validate_endpoint(endpoint)
+    service.network = PrivateNetwork(path.parent, context.get("origin"), managed_endpoint=endpoint)
     service.event_payload_adapter = RemoteProjection().event
     runtime.bridge.register_router(service)
     return service

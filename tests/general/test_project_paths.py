@@ -28,3 +28,19 @@ def test_application_uses_distribution_version():
     from the_harness.application import application
 
     assert application.version == version("b4pt0r-the-harness")
+
+
+def test_explicit_workspace_overrides_bundled_resources(tmp_path, monkeypatch):
+    root = tmp_path / 'workspace'
+    (root / 'desktop/src').mkdir(parents=True)
+    (root / 'package.json').write_text('{}')
+    (root / 'desktop/src/main.jsx').write_text('')
+    monkeypatch.setenv('THE_HARNESS_PROJECT_ROOT', str(root))
+    assert project_paths.project_root() == root
+
+
+def test_explicit_workspace_must_have_source_assets(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setenv('THE_HARNESS_PROJECT_ROOT', str(tmp_path))
+    with pytest.raises(ValueError, match='source workspace'):
+        project_paths.project_root()
