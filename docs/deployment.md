@@ -78,10 +78,10 @@ not arbitrary host execution. No host listener exists unless explicitly enabled.
 This is private TCP **without TLS**, not a public endpoint. Linux engine and
 Docker Desktop routing differ; choose an authorized private interface rather
 than wildcard binding. The host retains its browser across backend replacement.
-Browser/control RPC has local protocol tests, but container-to-host browser
-connectivity and actual desktop/voice reconnection have not been validated by
-this deployment work. Do not interpret isolated image validation as proof of
-those integrations.
+Container-to-host browser RPC and desktop reconnection were verified during
+the real Linux cutover on 27 October 2026, including the rendered canonical
+conversation and connected indicator. Voice reconnection was not tested.
+Do not interpret isolated image validation as proof of these integrations.
 
 ## Verification
 
@@ -94,9 +94,25 @@ HARNESS_DOCKER_TEST=1 uv run pytest -q tests/agentic/test_docker_deployment.py
 
 The Framework's opt-in Docker suite separately exercises real replacement,
 runner exit75 handoff, unchanged canonical session identity and startup rollback.
-No real Harness service cutover has been performed. Linux Docker is empirically
-tested; Windows/macOS portability remains unverified, especially the application's
-desktop/plugin dependencies and engine filesystem/routing behavior.
+A real Harness service cutover completed on 27 October 2026 through the supervised
+restart path. The canonical session resumed inside Docker with its identity and
+data unchanged; the desktop browser reconnected. HTTPS through the existing
+private Tailscale route returned the expected unauthenticated rejection from the
+host browser. Paired authentication and revocation were tested directly against
+the container with the private Host header; this is not a full authenticated TLS
+or phone reconnection test. Docker could query MagicDNS explicitly, but its default
+DNS did not resolve the private hostname, and direct container-to-tailnet HTTPS
+was refused. These container-originated paths are distinct from remote clients.
+
+Set the runtime `environment.TZ` explicitly when local wall time must match the
+host (for example `Europe/Paris`). Minimal images otherwise default to UTC. The
+runner applies the timezone before constructing the application. Runtime changes
+require restarting the host supervisor, which owns the runtime snapshot; restarting
+only the backend does not reload the host runtime JSON.
+
+Linux Docker is empirically tested; Windows/macOS portability remains unverified,
+especially the application's desktop/plugin dependencies and engine
+filesystem/routing behavior.
 
 ## Existing desktop deployment
 
