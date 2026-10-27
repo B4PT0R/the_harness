@@ -336,3 +336,11 @@ existing conversation. The server's storage path stays outside session JSON.
 Agent recipes describe construction only. Specialist queue, idle shutdown and
 completion/retry requirements belong to their AgentTrigger. Resource factories
 receive the session workspace directory, independently of history persistence.
+
+## Optional immutable backend deployment
+
+An explicit Docker path delegates image construction, isolated validation,
+selection and external supervision to the Framework. It does not replace the
+local launcher or migrate the current desktop automatically. See
+[deployment, safety boundaries and limits](docs/deployment.md); Docker Linux
+containers are required and macOS/Windows compatibility is not yet verified.

@@ -33,10 +33,11 @@ def sdk_client():
 
 
 class QuotaService:
-    def __init__(self, path, *, client_factory=None, clock=time.time, poll_interval=60):
+    def __init__(self, path, *, client_factory=None, clock=time.time, poll_interval=60, validation=False):
         self.store = MappingStore(path)
         self.client_factory, self.clock = client_factory or sdk_client, clock
         self.poll_interval = poll_interval
+        self.validation = validation
         self.state = {"exhausted_policy": "block", "operations": {}}
         self.lock = asyncio.Lock()
         self.task = None
@@ -64,7 +65,8 @@ class QuotaService:
                 self.state = saved
         except Exception:
             self.persistence_error = "quota_state_unreadable"
-        self.task = asyncio.create_task(self._run(), name="account-quota")
+        if not self.validation:
+            self.task = asyncio.create_task(self._run(), name="account-quota")
 
     async def stop(self):
         if self.task is not None:
@@ -148,6 +150,8 @@ class QuotaService:
             return self.snapshot()
 
     async def _refresh(self):
+        if self.validation:
+            raise RuntimeError("account access is disabled during validation")
         if self.persistence_error:
             raise RuntimeError(self.persistence_error)
         if self.client is None:
@@ -299,7 +303,8 @@ class QuotaService:
 
 
 def build_service(context):
-    return QuotaService(context.require("data_root") / "quota.json")
+    return QuotaService(context.require("data_root") / "quota.json",
+                        validation=context.get("validation", False))
 
 
 def build_bridge(runtime, quota):

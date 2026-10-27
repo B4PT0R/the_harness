@@ -18,6 +18,9 @@ def create_app(
     supervisor=None,
     *,
     session_path=None,
+    data_root=None,
+    validation=False,
+    host=None,
     token=None,
     browser_token=None,
     allowed_origins=(),
@@ -31,14 +34,25 @@ def create_app(
     client_remote_root=None,
     advertised_remote_endpoint=None,
 ):
+    if data_root is not None:
+        expected = Path(data_root) / "session.json"
+        if session_path is not None and Path(session_path) != expected:
+            raise ValueError("session_path must belong to data_root")
+        session_path = expected
     session_path = Path(supervisor.session_path if supervisor is not None else session_path)
     data_root = session_path.parent
+    if validation:
+        host, restart, ui_root = None, None, None
+    if host is not None and browser_client_factory is BrowserRPCClient:
+        browser_client_factory = lambda _path: BrowserRPCClient(host=host)
     token = token or secrets.token_urlsafe(32)
     browser_token = browser_token or token
     context = BuildContext(
         data_root=data_root, session_path=session_path, ui_root=ui_root, origin=origin,
+        validation=validation,
         machine_root=Path(browser_runtime_root or data_root),
         plugins={
+            "system": {"host": host},
             "realtime": {"client_factory": realtime_client_factory},
             "hosted_ui": {
                 "browser_token": browser_token,

@@ -86,3 +86,25 @@ def test_provider_reads_server_context_and_reports_bridge_outage(tmp_path):
             await handlers["quota"]("consume", {})
 
     asyncio.run(run())
+
+
+def test_validation_loads_local_state_without_account_access(tmp_path):
+    from the_framework import BuildContext
+    from the_harness.quota import build_service
+
+    async def run():
+        quota = build_service(BuildContext(data_root=tmp_path, validation=True))
+        def forbidden():
+            raise AssertionError("validation must not authenticate or contact an account")
+        quota.client_factory = forbidden
+        await quota.start()
+        try:
+            assert quota.task is None and quota.client is None
+            assert quota.health()["status"] == "ok"
+            with pytest.raises(RuntimeError, match="disabled during validation"):
+                await quota.consume("any-credit")
+            assert quota.client is None and not quota.state["operations"]
+        finally:
+            await quota.stop()
+
+    asyncio.run(run())

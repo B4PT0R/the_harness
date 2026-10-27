@@ -1,0 +1,99 @@
+# Optional Docker backend
+
+This is an explicit alternative to the current local development service, not
+an installer or migration. Nothing below switches the running Harness, imports
+its live data, publishes an interface or exposes a remote service automatically.
+Use a new private root and an existing Docker daemon running Linux containers.
+The unreleased Framework deployment API must be available in the host environment.
+
+The reusable implementation and detailed contract live in the Framework's
+`docs/deployment.md`. Harness only supplies its application factory, image recipe
+and optional host browser factory:
+
+```sh
+# From this development checkout. Include the new Framework explicitly in images;
+# the previously published 0.3.0 distribution does not contain this runner.
+uv run python -m the_harness.deployment --root /private/harness-backend --project ../the_framework build
+# Use the returned immutable sha256 ID, not a tag:
+uv run python -m the_harness.deployment --root /private/harness-backend test sha256:FULL_64_HEX
+uv run python -m the_harness.deployment --root /private/harness-backend select sha256:FULL_64_HEX
+uv run python -m the_harness.deployment --root /private/harness-backend --runtime /private/runtime.json serve
+```
+
+`serve` is a foreground **host** process. Its runtime JSON minimally supplies
+stable distinct `token` and `browser_token` strings and a `port`; protect the file
+with private permissions and never commit it. It publishes HTTP on host loopback
+only. `select` records the next image but never interrupts a turn. The existing
+turn-boundary restart callback then drains the backend and hands off to the host
+supervisor, which activates that exact validated image. Failed startup restores
+the previously healthy image/options, **not old data**. Backups and schema
+compatibility remain necessary.
+
+The recipe builds a wheel from this checkout; installed wheel usage needs an
+explicit `--wheel` or `--project` input. Additional dependency inputs are explicit
+and repeatable. Only wheels/generated metadata enter Docker's build context,
+not a recursive checkout or dotenv. Audit application packaging for secrets.
+Images contain Python dependencies, not all local operating-system executables
+or isolated document/TTS runtimes. Supply a deliberate `BackendImage` base and
+`packages` for the capabilities you actually need; the thin default wrapper does
+not pretend to provision the complete desktop environment.
+
+## Validation and production are different
+
+Testing starts a real worker with disposable data, no network, new HTTP tokens
+and no model generation. An optional `--session /explicit/session.json` copies
+only that canonical JSON file; no task/goal/restart journals or production secrets
+are imported. Health/status/config/session and authentication are checked.
+Harness passes validation into the Framework and disables host access, desktop
+UI/restart wiring and quota account polling. Direct quota refresh/consumption is
+also refused. This tests startup, not tool functionality, inference or remote
+account access.
+
+Production model credentials must be explicitly provisioned through runtime
+settings/environment according to the SDK's authentication contract. The image
+build and isolated test do not import a logged-in host account. UI source/builds
+and candidate publication remain separate: this path does not build/publish the
+React surface or migrate existing desktop clients. A production-specific
+`options.ui_root` must name a deliberate in-container path; never assume the
+host checkout path exists in the image.
+
+## Editing code and optional host services
+
+Runtime `workspaces` explicitly maps host checkout directories to
+`/workspaces/<name>`. Shell/Python tools execute inside the container and can
+edit only the data/workspaces given to them. They do not acquire a host shell or
+the Docker socket. Installed Python code remains unchanged until a new host wheel
+build, isolated test, selection and restart.
+
+The host can optionally run a private authenticated control/browser service.
+`host` in runtime settings is a Framework `HostEndpoint` JSON object with explicit
+container-reachable `address: [host, port]`, a control token and a distinct browser
+RPC token; both must also differ from the backend HTTP/browser tokens. `serve`
+requires `--host-bind <explicit-private-host-IP>` and uses the endpoint port. Add
+`--project ../the_framework` to serve too when its registered future-build recipe
+needs the unreleased Framework. The host fixes build inputs and validation
+options/session. RPC offers build/test/select/status and existing browser methods,
+not arbitrary host execution. No host listener exists unless explicitly enabled.
+
+This is private TCP **without TLS**, not a public endpoint. Linux engine and
+Docker Desktop routing differ; choose an authorized private interface rather
+than wildcard binding. The host retains its browser across backend replacement.
+Browser/control RPC has local protocol tests, but container-to-host browser
+connectivity and actual desktop/voice reconnection have not been validated by
+this deployment work. Do not interpret isolated image validation as proof of
+those integrations.
+
+## Verification
+
+The disposable Harness image has been built and validated with its real factory
+and worker. To repeat explicitly (may download public build dependencies):
+
+```sh
+HARNESS_DOCKER_TEST=1 uv run pytest -q tests/agentic/test_docker_deployment.py
+```
+
+The Framework's opt-in Docker suite separately exercises real replacement,
+runner exit75 handoff, unchanged canonical session identity and startup rollback.
+No real Harness service cutover has been performed. Linux Docker is empirically
+tested; Windows/macOS portability remains unverified, especially the application's
+desktop/plugin dependencies and engine filesystem/routing behavior.
