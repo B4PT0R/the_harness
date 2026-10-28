@@ -96,8 +96,8 @@ prove playback or that anyone heard its content.
 ## Verification
 
 ```sh
-uv run pytest -q tests/general/test_tts_plugin.py
-HARNESS_TTS_LIVE=1 uv run pytest -q -s tests/agentic/test_tts_live.py
+python -m pytest -q tests/general/test_tts_plugin.py
+HARNESS_TTS_LIVE=1 python -m pytest -q -s tests/agentic/test_tts_live.py
 ```
 
 The live test requires the installed runtime and default voice. It uses only a

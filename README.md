@@ -292,7 +292,7 @@ and run the relevant checks:
 
 ```sh
 npm ci
-uv run pytest -q
+python -m pytest -q
 npm test
 npm run build
 ```

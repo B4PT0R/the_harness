@@ -94,7 +94,8 @@ actually want a service or Docker deployment.
 ## Building and validating a release candidate
 
 Maintainers build from source with Python build tooling and Node/npm installed.
-The build hook runs `npm ci --ignore-scripts` and `npm run build` in a checkout.
+For release builds, the build hook runs `npm ci --ignore-scripts` and `npm run build`
+in a checkout. Editable installs use source directly and do not rebuild the UI.
 The source distribution includes the resulting interface: building a wheel from
 that sdist does not need npm. An end-user wheel install never builds the frontend.
 

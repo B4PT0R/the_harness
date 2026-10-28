@@ -13,11 +13,11 @@ and optional host browser factory:
 ```sh
 # From this development checkout. Include the new Framework explicitly in images;
 # the previously published 0.3.0 distribution does not contain this runner.
-uv run python -m the_harness.deployment --root /private/harness-backend --project ../the_framework build
+python -m the_harness.deployment --root /private/harness-backend --project ../the_framework build
 # Use the returned immutable sha256 ID, not a tag:
-uv run python -m the_harness.deployment --root /private/harness-backend test sha256:FULL_64_HEX
-uv run python -m the_harness.deployment --root /private/harness-backend select sha256:FULL_64_HEX
-uv run python -m the_harness.deployment --root /private/harness-backend --runtime /private/runtime.json serve
+python -m the_harness.deployment --root /private/harness-backend test sha256:FULL_64_HEX
+python -m the_harness.deployment --root /private/harness-backend select sha256:FULL_64_HEX
+python -m the_harness.deployment --root /private/harness-backend --runtime /private/runtime.json serve
 ```
 
 `serve` is a foreground **host** process. Its runtime JSON minimally supplies
@@ -115,7 +115,7 @@ The disposable Harness image has been built and validated with its real factory
 and worker. To repeat explicitly (may download public build dependencies):
 
 ```sh
-HARNESS_DOCKER_TEST=1 uv run pytest -q tests/agentic/test_docker_deployment.py
+HARNESS_DOCKER_TEST=1 python -m pytest -q tests/agentic/test_docker_deployment.py
 ```
 
 The Framework's opt-in Docker suite separately exercises real replacement,

@@ -8,6 +8,9 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
 class CustomBuildHook(BuildHookInterface):
     def initialize(self, version, build_data):
+        # Editable installs use the checkout; only release artifacts compile UI.
+        if version == "editable":
+            return
         root = Path(self.root)
         artifact = root / "desktop/.surface-build"
         # An sdist carries the exact compiled interface of its release. A source

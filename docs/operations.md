@@ -9,17 +9,17 @@ The launcher and tray open the interface. From the repository directory, the
 control client provides the same entry point and reports the running services:
 
 ```sh
-.venv/bin/python -m the_harness.control open
-.venv/bin/python -m the_harness.control status
+python -m the_harness.control open
+python -m the_harness.control status
 ```
 
 Closing the interface leaves the services running. To stop the application or
 restart its backend explicitly:
 
 ```sh
-.venv/bin/python -m the_harness.control stop
-.venv/bin/python -m the_harness.control start
-.venv/bin/python -m the_harness.control restart
+python -m the_harness.control stop
+python -m the_harness.control start
+python -m the_harness.control restart
 ```
 
 A backend restart retains the persistent conversation, but can interrupt active
@@ -87,7 +87,7 @@ can remain available when its tools are disabled for the agent.
 To inspect the configured data directory:
 
 ```sh
-.venv/bin/python -m the_harness.control data-root
+python -m the_harness.control data-root
 ```
 
 `data-root PATH` changes the configured directory and requires a backend restart.
@@ -157,11 +157,15 @@ framework's candidate build, preview, publish and rollback workflow described
 under [versioned client surfaces](../../the_framework/docs/framework.md#versioned-client-surfaces).
 Backend source changes require a supervised restart.
 
-After a major system Python upgrade, recreate the virtual environment for the
-new interpreter before restarting:
+Service installation uses the interpreter selected by `PYTHON` (or `python3` on
+PATH), not a checkout-local environment. Install dependencies in that environment
+before running the explicit installer. It also needs desktop GI bindings.
+
+After a major system Python upgrade, prepare the workspace environment with the
+chosen interpreter before an explicitly authorized service migration:
 
 ```sh
-uv sync --python /usr/bin/python3 --extra dev
+PYTHON=/path/to/python ../setup.sh
 ```
 
 ## Remove the desktop installation

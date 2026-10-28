@@ -63,8 +63,8 @@ are bounded rather than injecting an entire document into context.
 ## Verification
 
 ```sh
-uv run pytest -q tests/general/test_documents_plugin.py
-HARNESS_DOCUMENTS_LIVE=1 uv run pytest -q -s tests/agentic/test_documents_live.py
+python -m pytest -q tests/general/test_documents_plugin.py
+HARNESS_DOCUMENTS_LIVE=1 python -m pytest -q -s tests/agentic/test_documents_live.py
 ```
 
 The opt-in test requires the prepared runtime and models. It generates only

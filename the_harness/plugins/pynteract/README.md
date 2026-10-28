@@ -143,4 +143,4 @@ very verbose synchronous code. Use a local log file for exhaustive long-run logs
   memory and spawn detached processes. Output capture is not memory-bounded.
   No Windows transport is claimed yet.
 
-Tests: `uv run pytest -q tests/general/test_pynteract_plugin.py`.
+Tests: `python -m pytest -q tests/general/test_pynteract_plugin.py`.

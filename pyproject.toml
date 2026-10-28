@@ -34,13 +34,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["httpx", "httpx2>=2.0.0", "openai>=3.16.1", "pytest"]
-
-[tool.uv.sources]
-modict = { path = "../modict", editable = true }
-pynteract = { path = "../pynteract", editable = true }
-b4pt0r-the-framework = { path = "../the_framework", editable = true }
-codex-backend-sdk = { path = "../codex-backend-sdk", editable = true }
+dev = ["hatchling", "httpx", "httpx2>=2.0.0", "openai>=3.16.1", "pytest"]
 
 [project.scripts]
 the_harness = "the_harness.cli:main"
@@ -58,7 +52,7 @@ exclude = ["**/__pycache__/**", "**/*.pyc", "**/node_modules/**", "desktop/.surf
 path = "hatch_build.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/hatch_build.py", "/the_harness", "/assets", "/desktop", "/ui", "/package.json", "/package-lock.json", "/pyproject.toml", "/README.md", "/AGENTS.md", "/docs", "/scripts", "/packaging", "/tests", "/uv.lock"]
+include = ["/hatch_build.py", "/the_harness", "/assets", "/desktop", "/ui", "/package.json", "/package-lock.json", "/pyproject.toml", "/README.md", "/AGENTS.md", "/docs", "/scripts", "/packaging", "/tests"]
 
 [tool.hatch.build.targets.wheel]
 only-include = ["the_harness", "assets", "desktop", "ui"]

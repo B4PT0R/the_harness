@@ -19,7 +19,7 @@ No remote exposure is enabled by the installer. Permissions follow user intent;
 ask before destructive, external or consequential actions not already authorized.
 
 Keep visual quality deliberate; inspect the rendered interface after UI changes.
-Run `uv run pytest -q`, `npm test` and `npm run build` for relevant changes.
+Run `python -m pytest -q`, `npm test` and `npm run build` for relevant changes.
 Create coherent local commits after verified batches; do not push without consent.
 
 ## Product intent and continuity
@@ -184,3 +184,12 @@ other parameters. Lazy `module:factory` references keep server implementations o
 of worker imports. Decorated routes/socket declarations are discovered by default;
 explicit empty tuples keep a surface private. Keep plugin-level builders only for
 declaration-time contributions or dynamic composition, including remote/voice policy.
+
+## Development environment
+
+The enclosing `the_harness_project/` owns the shared development `.venv`.
+Activate it or invoke its Python explicitly; do not create or synchronize a
+per-checkout environment. Install all five editable members together through the
+workspace `setup.sh`. Outside that workspace, any compatible interpreter and
+installer can install this package. Runtime compatibility belongs in metadata;
+exact dependency snapshots belong to release preparation, not development.
