@@ -17,6 +17,7 @@ Inside a cell, `agent` is a limited proxy, not the worker's Agent:
 - `await agent.tools(query=None)` returns active worker tool schemas.
 - `await agent.call("namespace.tool", user_feedback="…", **arguments)` runs a
   worker tool through its normal pipeline (history, events, hooks, outputs).
+  The target is positional-only; `name=...` remains an ordinary tool argument.
   The return is `{status, message_ids, outputs}`. Each output has `format` and
   `value`: complete rendered JSON is decoded; non-JSON/truncated output is text;
   artifacts/images are canonical JSON descriptions, not native objects or bytes.
@@ -28,7 +29,9 @@ Inside a cell, `agent` is a limited proxy, not the worker's Agent:
   target explicitly (for example `agent.call("bash.command", target="host", ...)`).
 - `@agent.python.register` (optionally `name="…"`) registers a session-local Python
   function. `await agent.python.call("name", **kwargs)` returns its original Python
-  object. `agent.python.list()` lists these functions. They are not worker tools.
+  object. Its target is also positional-only, so functions may accept `name`
+  or `self` keyword arguments. `agent.python.list()` lists these functions.
+  They are not worker tools.
   `call_python` can invoke one from outside with JSON kwargs and retain its native
   result under `save_as`; use `execute` to export a subsequent projection.
 - `await agent.artifact(kind, payload, user_feedback="…")` delegates explicitly to

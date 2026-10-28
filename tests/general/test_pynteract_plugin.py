@@ -41,6 +41,11 @@ class WorkerTools(AgentExtension):
         return {"echo": value, "unicode": "é<&"}
 
     @tool
+    def named(self, name: str):
+        """Return an ordinary argument named name."""
+        return {"name": name}
+
+    @tool
     async def slow(self):
         """Leave time for cancellation while an RPC response is in flight."""
         await asyncio.sleep(.1)
@@ -833,3 +838,28 @@ def test_shutdown_attempts_both_targets_after_a_host_error(runtime, monkeypatch)
     assert len(caught.value.exceptions) == 1
     assert closed == ["local"]
     monkeypatch.undo()  # Restore the real states before the runtime fixture shuts down.
+
+
+def test_proxy_target_does_not_capture_name_or_self_keywords(runtime):
+    agent, plugin = runtime
+    agent.add_extension(WorkerTools)
+
+    async def scenario():
+        result = await plugin.execute('''@agent.python.register
+def named(name, self):
+    return {"name": name, "self": self}
+local = await agent.python.call("named", name="Ada", self="native")
+reply = await agent.call("example.named", name="Ada", user_feedback="Test argument name.")
+agent.export({"local": local, "reply": reply})
+''', target="local")
+        assert result["status"] == "ok", result
+        exports = result["exports"]["result"]
+        assert exports["local"] == {"name": "Ada", "self": "native"}
+        assert exports["reply"]["status"] == "success"
+        assert exports["reply"]["outputs"] == [{"format": "json", "value": {"name": "Ada"}}]
+        calls = [item for item in agent.session.history
+                 if isinstance(item, FunctionCall) and item.namespace == "example"]
+        assert len(calls) == 1
+        assert json.loads(calls[0].arguments)["name"] == "Ada"
+
+    asyncio.run(scenario())

@@ -70,7 +70,7 @@ class PythonTools:
                  "description": inspect.getdoc(func) or ""}
                 for name, func in self._functions.items()]
 
-    async def call(self, name, **arguments):
+    async def call(self, name, /, **arguments):
         result = self._functions[name](**arguments)
         return await result if inspect.isawaitable(result) else result
 
@@ -111,8 +111,8 @@ class AgentProxy:
         """Discover active worker tool schemas (not Python-local functions)."""
         return await self._rpc("tools", query=query)
 
-    async def call(self, name, *, user_feedback, **arguments):
-        """Call namespace.tool through the worker's normal pipeline."""
+    async def call(self, name, /, *, user_feedback, **arguments):
+        """Call a positional namespace.tool; keyword arguments belong to the tool."""
         return await self._rpc("call", name=name, arguments=arguments, user_feedback=user_feedback)
 
     def export(self, value, *, name="result"):
