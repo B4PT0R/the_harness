@@ -15,6 +15,7 @@ CASES = {
     ),
     "the_harness": (
         "test_pynteract_plugin.py", "test_remote_ingress.py", "test_selective_reset.py",
+        "test_cli.py",
     ),
 }
 
@@ -31,7 +32,8 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="hw-", dir="/tmp"))
     print(f"Integration workspace (retained, including on failure): {work}", flush=True)
     env = {key: value for key, value in os.environ.items()
-           if key not in {"PYTHONPATH", "VIRTUAL_ENV", "PYTEST_ADDOPTS", "PYTHONHOME"}}
+           if key not in {"PYTHONPATH", "VIRTUAL_ENV", "PYTEST_ADDOPTS", "PYTHONHOME",
+                          "THE_HARNESS_PROJECT_ROOT", "THE_HARNESS_MACHINE_ROOT", "THE_HARNESS_UI_ROOT"}}
     env.update(PYNTERACT_CONFIG_DIR=str(work / "pynteract-config"),
                XDG_CONFIG_HOME=str(work / "config"), XDG_DATA_HOME=str(work / "data"))
 
@@ -45,7 +47,7 @@ def main():
     python = work / "venv/bin/python"
     # The SDK is intentionally a released dependency; other four wheels are local candidates.
     run(uv, "pip", "install", "--python", python, *sorted(wheels.glob("*.whl")),
-        "codex-backend-sdk==0.5.9", "pytest", "pytest-asyncio", "httpx2>=2.0.0")
+        "codex-backend-sdk==0.5.9", "pytest", "httpx2>=2.0.0")
     run(uv, "pip", "check", "--python", python)
     run(python, "-c", """
 import importlib, importlib.metadata, sys
@@ -58,6 +60,14 @@ for name, package in [('modict', 'modict'), ('pynteract', 'pynteract'),
     assert path.is_relative_to(Path(sys.prefix)), path
     print(name, importlib.metadata.version(name), path)
 """)
+    run(python, "-c", """
+from the_harness.project_paths import PROJECT_ROOT
+import the_harness.application
+assert (PROJECT_ROOT / 'desktop/.surface-build/index.html').is_file(), PROJECT_ROOT
+""")
+    run(work / "venv/bin/the_harness", "--help")
+    run(python, "-m", "the_harness", "--machine-root", work / "doctor-state", "doctor")
+    assert not (work / "doctor-state").exists(), "doctor must not write machine state"
     run(python, "-m", "the_framework", "bootstrap", "--no-prepare",
         "--code-dir", work / "code", "--data-dir", work / "starter-data")
     env["PYTHONPATH"] = str(work / "code")

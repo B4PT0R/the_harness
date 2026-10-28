@@ -5,6 +5,12 @@ an AI agent. You can ask it to investigate a problem, work on a codebase, resear
 a topic, handle files or follow up on a scheduled task. It combines conversation,
 tools, durable memory and optional voice in one desktop interface.
 
+This is an experimental application for a trusted operator, not a hardened
+multi-user service. Local-first means the server runs on hardware controlled by
+its owner; optional remote clients do not move that ownership to a hosted service.
+The current Harness keeps one default conversation. Distinct users, their data
+and tool permissions are not yet a specified or verified isolation contract.
+
 The default agent is **Pandora**: a warm, feminine, lightly witty collaborator
 who takes the work seriously. Her personality and working instructions are
 application defaults that you can adapt in Settings.
@@ -109,57 +115,74 @@ conversation. Device-specific native clients remain future work.
 
 ## Start using it
 
-The current installation targets Ubuntu with a systemd user session. You need
-Python 3.12 or newer at `/usr/bin/python3`, `uv`, Node.js/npm, and the GTK tray
-packages `python3-gi` and `gir1.2-ayatanaappindicator3-0.1`.
-
-This development checkout uses editable sibling dependencies. Before installing,
-arrange the repositories as follows, under a path without spaces:
-
-```text
-dev/
-├── the_harness/
-├── the_framework/
-├── modict/
-├── pynteract/
-└── codex-backend-sdk/
-```
-
-From the `the_harness` directory, prepare the Python environment and authenticate
-the model backend. The SDK reuses existing usable Codex credentials or opens a
-browser login:
+The user path is a Python package and one command, in **the Python environment
+of your choice** (Python 3.12+, currently Linux desktop):
 
 ```sh
-uv sync --locked --extra dev --python /usr/bin/python3
-.venv/bin/python -c 'from codex_backend_sdk import OpenAI; OpenAI().authenticate()'
+pip install b4pt0r-the-harness
+the_harness
 ```
 
-Then install the desktop application and open it:
+The first launch explains the data location, asks before preparing it, checks
+its dedicated Chromium browser (asking before downloading it), and reuses your
+usable backend credentials or offers account sign-in. It then opens the chat.
+No Node.js, sibling checkout, `uv`, systemd service or tray installation is needed
+when using the wheel. Model inference uses your account online; this is not an
+offline model runner. The assistant's tools run with your account's permissions.
+
+Keep the terminal open while using the app. **Ctrl+C** stops the processes this
+launcher owns, without deleting the conversation. Run `the_harness` to return;
+if this instance is already healthy, the command only reopens its interface.
+Setup can be interrupted and resumed without resetting existing data.
+
+> **Release status (28 October 2026):** Framework **0.3.1** is published and
+> verified from PyPI. This Harness launcher remains tested in local candidate
+> wheels only; the previously published Harness does not include it. Publish a
+> compatible Harness release before presenting the public-index command above
+> as providing this launcher. Bootstrap and build/test commands publish nothing.
+
+For recovery or preparation without opening the chat:
 
 ```sh
-./scripts/install-services.sh
-.venv/bin/python -m the_harness.control open
+the_harness doctor      # local diagnostics; no download, login or startup
+the_harness setup       # prepare/resume, then exit
+the_harness advanced    # reveal instance and service controls
 ```
 
-The installer builds the interface, downloads its Chromium runtime, installs the
-launcher and tray integration, and enables the user services. The server listens
-on `127.0.0.1:48887`; installation does not expose it to the network.
-
-The server and UI build start independently of the desktop session. The browser
-and tray start with the graphical session; opening the launcher also starts the
-browser if it is stopped. During normal shutdown, systemd lets each owner close
-its children before forcibly cleaning up a stuck service. After an unexpected
-shutdown, the existing session and browser profile are reused; do not delete
-Chromium's profile or its locks as a routine recovery step.
+The default data directory is `~/TheHarness`; the small machine configuration
+lives in `~/.the_harness_assistant`. An existing configured data location is
+respected. `the_harness setup --data-root PATH` selects a directory for a **new**
+instance; it never moves an existing conversation. Browser OS libraries must be
+present: if Chromium reports missing libraries, ask your system administrator
+rather than granting the application automatic system-installation privileges.
+See [the installation guide](docs/installation.md) for isolation and release checks.
 
 Start with an ordinary request such as “Explore this repository and explain how
-it is assembled.” In Settings, select a model available to your account, add any
-personal instructions and adjust the optional capabilities. The initial model
-is `gpt-5.5`. The interface supports French and English; text and voice share the
-agent's personal instructions.
+it is assembled.” In Settings, select a model available to your account, add
+personal instructions and adjust the optional capabilities. The interface
+supports French and English; text and voice share the agent's instructions.
+Optional document conversion, speech and other runtimes have separate setup
+instructions; the basic launcher does not install them implicitly.
 
-For data locations, service diagnostics, resets and removal, see the
-[operations guide](docs/operations.md).
+### Development and optional desktop services
+
+A source checkout is for development, not a prerequisite for using the package.
+The repository's `uv` configuration uses editable sibling checkouts of
+`the_framework`, `modict`, `pynteract` and `codex-backend-sdk`. Developers can use
+that workspace or arrange their own Python environment. Building from source
+also requires Node.js/npm; release wheels already contain the compiled interface.
+
+For an explicitly chosen Ubuntu/systemd desktop deployment,
+`./scripts/install-services.sh` remains available. It builds the interface,
+downloads Chromium and installs/enables user services and tray integration;
+it is **not** part of ordinary pip setup. It additionally needs GTK tray packages
+`python3-gi` and `gir1.2-ayatanaappindicator3-0.1`. Existing service installations
+keep the `the-harness` control command (with a hyphen), distinct from the normal
+`the_harness` launcher. Do not run the service installer merely to open the app.
+
+For existing-service diagnostics, data locations, resets and removal, see the
+[operations guide](docs/operations.md). Docker backend deployment remains an
+[explicit advanced alternative](docs/deployment.md), not a bootstrap default.
 
 ## How it fits with The Framework
 

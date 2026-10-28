@@ -95,6 +95,42 @@ It does not move existing data. Back up the data and bootstrap directories befor
 performing a manual migration. An instance does not import another instance's
 conversation, memory or files automatically.
 
+## Backup and restore boundaries
+
+An interface/backend rollback restores code, **not user data**. Atomic writes
+protect individual commits; they do not make a live copy of several stores a
+consistent backup. Before changing a data schema or moving an instance:
+
+1. Identify the actual machine root and configured data root, not just their
+   default paths. Record the working application/dependency versions (or Docker
+   image ID), runtime settings and explicit mounts needed to reopen them.
+2. Finish active work and stop the processes that can write these roots. For a
+   desktop installation use the control command above; for Docker stop its host
+   supervisor gracefully. Do not back up a still-writing instance by copying only
+   `session.json`.
+3. Copy both the data root and machine-local bootstrap/configuration root to
+   private backup storage, preserving permissions. External files, mounted
+   workspaces and SDK credentials are separate: inventory and protect them
+   explicitly. These copies can contain secrets, personal history and browser
+   credentials; do not commit or publish them.
+4. Verify that the copy is readable and retain the original until a restoration
+   has been checked. A successful copy is not yet a proven recovery procedure.
+
+Restore with all writers stopped and a compatible code/dependency version. Keep
+an untouched copy of the pre-restore state; do not merge stores from different
+snapshots or assume an older image can read a newer schema. Restore ownership and
+private permissions before starting. Paths saved in configuration, file references
+and mounted resources may still point to their old locations.
+
+Do not start a restored clone alongside the original until its side effects have
+been deliberately isolated: copied schedules, remote registrations, discovery,
+ports and credentials can conflict or repeat actions. After an authorized restart,
+check authentication, canonical conversation identity/history, memory, file
+references and pending tasks before resuming normal work. The isolated Docker
+startup test copies only the canonical session and is **not** this full restore
+drill. A complete backup/restore exercise remains to be demonstrated; this section
+is an operator checklist, not a claim of automated or zero-loss recovery.
+
 ## Reset session, memory or registry
 
 Settings contains a **Danger zone** with a confirmation for each action:

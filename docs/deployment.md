@@ -76,8 +76,9 @@ needs the unreleased Framework. The host fixes build inputs and validation
 options/session. RPC offers build/test/select/status and existing browser methods.
 No host listener exists unless explicitly enabled.
 
-The `the_harness.docker_process` composition can also register the installed Bash
-and Pynteract workers. To enable this, provision a separate private
+Both `the_harness.deployment` (standalone browser) and
+`the_harness.docker_process` (existing desktop browser) register the same fixed
+Bash/Pynteract recipe factory with the Framework. To enable this, provision a separate private
 `host.execution_token` in runtime JSON and restart the **host supervisor**; restarting
 only the backend does not reload runtime settings. Without that credential no
 execution workers are registered. The token must differ from all control/browser
