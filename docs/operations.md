@@ -159,7 +159,16 @@ Backend source changes require a supervised restart.
 
 Service installation uses the interpreter selected by `PYTHON` (or `python3` on
 PATH), not a checkout-local environment. Install dependencies in that environment
-before running the explicit installer. It also needs desktop GI bindings.
+before running the explicit installer. The optional tray additionally needs
+Harness/pystray and desktop GI/AppIndicator bindings in its interpreter. Select
+`TRAY_PYTHON` separately when the distro bindings require another Python ABI, or
+use `./scripts/install-services.sh --no-tray` to skip its preflight, unit and
+explicit enable/restart operations. Existing tray units are left intact; their
+systemd dependencies can still restart them alongside the server. `--no-start`
+suppresses all explicit restarts, not installation or enablement. Options combine.
+The service control launcher starts server/browser independently and only tries
+the tray best-effort: missing tray bindings must not prevent opening the chat.
+The installer provisions the source/local service; it is not a Docker migration.
 
 After a major system Python upgrade, prepare the workspace environment with the
 chosen interpreter before an explicitly authorized service migration:

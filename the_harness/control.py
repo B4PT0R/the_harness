@@ -105,9 +105,10 @@ class HarnessControl:
 
     def start(self):
         self._require_local_ui()
-        # The tray requires the server, so this single operation restores the
-        # complete user-facing runtime from either the launcher or the tray.
-        self.systemctl("start", self.tray_service, self.browser_service)
+        # The conversation/browser must not depend on optional desktop GI.
+        # Restore the tray when installed, but its absence/failure is nonfatal.
+        self.systemctl("start", self.service, self.browser_service)
+        self.systemctl("start", self.tray_service, check=False)
         return self.wait_until_ready()
 
     def open(self, timeout=30):

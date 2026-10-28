@@ -167,16 +167,20 @@ instructions; the basic launcher does not install them implicitly.
 ### Development and optional desktop services
 
 A source checkout is for development, not a prerequisite for using the package.
-The repository's `uv` configuration uses editable sibling checkouts of
-`the_framework`, `modict`, `pynteract` and `codex-backend-sdk`. Developers can use
-that workspace or arrange their own Python environment. Building from source
-also requires Node.js/npm; release wheels already contain the compiled interface.
+Suite development uses the enclosing `the_harness_project/` workspace: one root
+`.venv`, five independent editable checkouts and a joint `./setup.sh` installer.
+Packages do not select sibling sources or an environment manager. Outside this
+workspace, arrange any compatible Python environment. Building from source also
+requires Node.js/npm; release wheels already contain the compiled interface.
 
 For an explicitly chosen Ubuntu/systemd desktop deployment,
 `./scripts/install-services.sh` remains available. It builds the interface,
 downloads Chromium and installs/enables user services and tray integration;
-it is **not** part of ordinary pip setup. It additionally needs GTK tray packages
-`python3-gi` and `gir1.2-ayatanaappindicator3-0.1`. Existing service installations
+it is **not** part of ordinary pip setup. Use `--no-tray` to omit tray installation,
+or `TRAY_PYTHON=/path/to/python` when its GTK bindings require a different Python
+than `PYTHON`. The tray needs Harness/pystray and OS GI/AppIndicator bindings
+(such as `python3-gi` and `gir1.2-ayatanaappindicator3-0.1`) in that interpreter.
+`--no-start` installs/enables units without restarting them. Existing service installations
 keep the `the-harness` control command (with a hyphen), distinct from the normal
 `the_harness` launcher. Do not run the service installer merely to open the app.
 

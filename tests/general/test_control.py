@@ -64,9 +64,13 @@ def test_control_reads_private_descriptor_and_opens_ui(tmp_path):
         "systemctl",
         "--user",
         "start",
-        "fixture-tray.service",
+        "fixture.service",
         "fixture-browser.service",
     ]
+    assert commands[1] == (
+        ["systemctl", "--user", "start", "fixture-tray.service"],
+        {"check": False, "text": True, "capture_output": True},
+    )
     assert Client.calls[-1][:3] == (
         "POST",
         "http://127.0.0.1:43210/api/v1/ui/open",
@@ -75,6 +79,27 @@ def test_control_reads_private_descriptor_and_opens_ui(tmp_path):
     assert Client.calls[-1][3]["headers"] == {
         "Authorization": "Bearer secret",
     }
+
+
+def test_control_start_keeps_chat_available_without_tray(tmp_path, monkeypatch):
+    import subprocess
+
+    calls = []
+
+    def run(command, **options):
+        calls.append(command)
+        if command[-1] == "missing-tray.service":
+            assert options["check"] is False
+            return subprocess.CompletedProcess(command, 5, stderr="Unit not found")
+        assert options["check"] is True
+        return subprocess.CompletedProcess(command, 0)
+
+    control = HarnessControl(tmp_path, service="fixture.service", browser_service="fixture-browser.service",
+                             tray_service="missing-tray.service", command_runner=run)
+    monkeypatch.setattr(control, "wait_until_ready", lambda: {"status": "ok"})
+    assert control.start() == {"status": "ok"}
+    assert calls[0][-2:] == ["fixture.service", "fixture-browser.service"]
+    assert len(calls) == 2
 
 
 def test_control_status_is_stopped_without_descriptor(tmp_path):
