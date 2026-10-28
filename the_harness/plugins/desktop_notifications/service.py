@@ -5,28 +5,19 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import shutil
 from pathlib import Path
 
 from the_framework.server import endpoint
+from the_framework.utils.persistence import atomic_text_writer
 
 logger = logging.getLogger(__name__)
 
 
 def _atomic_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        with temporary.open("w", encoding="utf-8") as stream:
-            os.chmod(temporary, 0o600)
-            json.dump(payload, stream, ensure_ascii=False, separators=(",", ":"))
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    with atomic_text_writer(path) as stream:
+        json.dump(payload, stream, ensure_ascii=False, separators=(",", ":"))
+        stream.write("\n")
 
 
 class LinuxDesktopNotificationSender:
@@ -109,8 +100,8 @@ class DesktopNotificationService:
     )
     def update(self, enabled: bool) -> dict:
         """Persist host desktop notification preferences."""
-        self.enabled = enabled
         _atomic_json(self.path, {"version": 1, "enabled": enabled})
+        self.enabled = enabled
         return self.snapshot()
 
     async def notify(self, _message_id: str) -> None:

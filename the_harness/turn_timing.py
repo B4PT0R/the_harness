@@ -1,9 +1,9 @@
 import json
-import os
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
+
+from the_framework.utils.persistence import atomic_text_writer
 
 
 class TurnTiming:
@@ -46,24 +46,8 @@ class TurnTiming:
     def _save(self, payload):
         if self.path is None:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(
-            dir=self.path.parent,
-            prefix=f".{self.path.name}.",
-            suffix=".tmp",
-            text=True,
-        )
-        try:
-            with os.fdopen(descriptor, "w") as handle:
-                json.dump(payload, handle, separators=(",", ":"))
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, self.path)
-        finally:
-            try:
-                os.unlink(temporary)
-            except FileNotFoundError:
-                pass
+        with atomic_text_writer(self.path) as stream:
+            json.dump(payload, stream, separators=(",", ":"))
 
     def begin(self):
         with self._lock:
@@ -77,16 +61,17 @@ class TurnTiming:
             ended_at = self._now()
             if ended_at < self._active_started_at:
                 ended_at = self._active_started_at
-            self._previous = {
+            previous = {
                 "started_at": self._active_started_at,
                 "ended_at": ended_at,
             }
-            self._active_started_at = None
             payload = {
-                "started_at": self._previous["started_at"].isoformat(),
-                "ended_at": self._previous["ended_at"].isoformat(),
+                "started_at": previous["started_at"].isoformat(),
+                "ended_at": previous["ended_at"].isoformat(),
             }
             self._save(payload)
+            self._previous = previous
+            self._active_started_at = None
             return payload
 
     def context(self):

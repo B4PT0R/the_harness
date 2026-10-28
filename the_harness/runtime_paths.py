@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from pathlib import Path
 
 from modict import modict
+from the_framework.utils.persistence import atomic_text_writer
 
 DEFAULT_BOOTSTRAP_ROOT = Path("~/.the_harness_assistant")
 DEFAULT_DATA_ROOT = Path("~/TheHarness")
@@ -55,21 +55,8 @@ def configure_data_root(value, *, bootstrap=None) -> Path:
     config_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(config_path.parent, 0o700)
     payload = json.dumps({"data_root": str(root)}, indent=2) + "\n"
-    descriptor, temporary = tempfile.mkstemp(
-        prefix=f".{config_path.name}.", dir=config_path.parent, text=True
-    )
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, config_path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except FileNotFoundError:
-            pass
-        raise
+    with atomic_text_writer(config_path) as stream:
+        stream.write(payload)
     return root
 
 

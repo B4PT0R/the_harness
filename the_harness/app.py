@@ -40,7 +40,14 @@ def create_app(
         if session_path is not None and Path(session_path) != expected:
             raise ValueError("session_path must belong to data_root")
         session_path = expected
-    session_path = Path(supervisor.session_path if supervisor is not None else session_path)
+    if supervisor is not None:
+        supervised_path = Path(supervisor.session_path)
+        if session_path is not None and Path(session_path) != supervised_path:
+            raise ValueError("session_path must match supervisor.session_path")
+        session_path = supervised_path
+    if session_path is None:
+        raise ValueError("session_path or data_root is required without a supervisor")
+    session_path = Path(session_path)
     data_root = session_path.parent
     if validation:
         host, restart, ui_root = None, None, None

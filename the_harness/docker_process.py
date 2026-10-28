@@ -6,8 +6,7 @@ import json
 import threading
 from pathlib import Path
 
-from the_framework.deployment import BackendImage, BackendRuntime, Deployment
-from the_framework.deployment.host import HostEndpoint, HostServices
+from the_framework.deployment import BackendImage, BackendRuntime, Deployment, HostEndpoint, HostServices
 from the_framework.server.clients.browser_rpc import BrowserRPCClient, browser_socket_path
 from the_framework.server.runtime.discovery import ServerDescriptorStore, ServerLease
 from the_framework.server.runtime.local import shutdown_event

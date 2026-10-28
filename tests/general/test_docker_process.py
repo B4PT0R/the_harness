@@ -71,3 +71,14 @@ def test_host_execution_is_explicitly_enabled_by_runtime(tmp_path, monkeypatch):
             assert captured['execution'] is None
         else:
             assert set(captured['execution'].recipes) == {'bash', 'pynteract'}
+
+
+def test_deployment_cli_registers_the_same_explicit_execution_factory(monkeypatch):
+    from the_harness import deployment
+    from the_harness.docker_process import execution_host
+
+    calls = []
+    monkeypatch.setattr(deployment, "deployment_main", lambda *args, **kwargs: calls.append((args, kwargs)))
+    deployment.main()
+    assert calls[0][0] == ("the_harness.app:create_app",)
+    assert calls[0][1]["execution_factory"] is execution_host

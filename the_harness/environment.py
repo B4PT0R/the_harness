@@ -5,7 +5,7 @@ from .runtime_paths import bootstrap_root
 
 
 def load_dotenv(path):
-    """Load a small, predictable dotenv subset without overriding process env."""
+    """Parse the whole dotenv subset before applying it, preserving process env."""
     path = Path(path)
     if not path.is_file():
         return {}
@@ -23,9 +23,9 @@ def load_dotenv(path):
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
             value = value[1:-1]
-        if name not in os.environ:
-            os.environ[name] = value
+        if name not in os.environ and name not in loaded:
             loaded[name] = value
+    os.environ.update(loaded)
     return loaded
 
 
