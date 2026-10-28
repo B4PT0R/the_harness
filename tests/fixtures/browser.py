@@ -134,19 +134,12 @@ await build({
 
 
 @pytest.fixture
-def page(bundle, request):
+def page(bundle, request, browser_runtime):
     errors = []
     preview_client = request.getfixturevalue("preview_client") if "preview_client" in request.fixturenames else False
     image_delay = request.getfixturevalue("image_delay") if "image_delay" in request.fixturenames else 0
     with sync_playwright() as playwright:
-        executables = list((ROOT / ".playwright-browsers").glob("chromium-*/chrome-linux*/chrome"))
-        options = {"executable_path": str(executables[-1])} if executables else {}
-        try:
-            browser = playwright.chromium.launch(**options)
-        except Exception as error:
-            if "Executable doesn't exist" in str(error):
-                pytest.skip("Install Playwright Chromium to run browser tests")
-            raise
+        browser = playwright.chromium.launch()
         page = browser.new_page(locale="fr-FR")
         page.on("pageerror", lambda error: errors.append(str(error)))
 

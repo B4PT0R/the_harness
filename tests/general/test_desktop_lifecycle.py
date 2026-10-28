@@ -118,8 +118,7 @@ def test_two_instances_cold_start_restart_and_clean_shutdown(tmp_path):
         assert not browser_socket_path(root).exists()
 
 
-@pytest.mark.skipif(not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"),
-                    reason="requires an explicitly configured Chromium installation")
+@pytest.mark.usefixtures("browser_runtime")
 def test_abrupt_loss_of_all_processes_recovers_conversation_and_browser_profile(tmp_path, monkeypatch):
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"):
         monkeypatch.delenv(key, raising=False)
@@ -193,8 +192,7 @@ fetch('/api/v1/session').then(r => r.text()).then(text => {
         assert restored["value"] == draft
 
 
-@pytest.mark.skipif(not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"),
-                    reason="requires an explicitly configured Chromium installation")
+@pytest.mark.usefixtures("browser_runtime")
 def test_server_replacement_preserves_live_browser_cookie_and_draft(tmp_path):
     ui = tmp_path / "ui"
     ui.mkdir()

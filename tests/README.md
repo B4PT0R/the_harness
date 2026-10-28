@@ -37,8 +37,8 @@ by the default command; no special pytest marker is needed.
 | Check | Requirements and boundary |
 | --- | --- |
 | Offline Python contracts | Python dependencies; some spawn isolated workers and loopback servers. No real backend inference or account-credit redemption. The autouse quota fixture rejects live SDK creation. |
-| Browser contracts | Node dependencies plus the Chromium revision matching the environment's Playwright. Fixtures skip when unavailable. `PLAYWRIGHT_BROWSERS_PATH` selects an existing cache; do not assume sibling repositories share a revision. |
-| Native desktop lifecycle | Explicit `PLAYWRIGHT_BROWSERS_PATH`; relevant Framework window-close/download checks also require Xvfb/xdotool. These start disposable processes, not installed user services. |
+| Browser contracts | Node dependencies plus the Chromium revision matching the environment's Playwright. Fixtures skip when unavailable. `--browser-cache PATH` explicitly selects an existing cache; inherited application cache settings are ignored. |
+| Native desktop lifecycle | Matching Chromium; relevant Framework window-close/download checks also require Xvfb/xdotool. These start disposable processes, not installed user services. |
 | Piper/Docling integration | Explicit `HARNESS_TTS_LIVE=1` / `HARNESS_DOCUMENTS_LIVE=1` and already installed runtime/models. Normal test runs do not install or download them. |
 | Framework backend/voice live | Explicit `STARTER_LIVE_TESTS=1`; real credentials, network and account quota. Not part of offline verification. |
 | Installed services and devices | Separate authorized manual acceptance: supervised restart, reconnect, remote/mobile delivery and sound. Passing isolated tests does not establish activation or human receipt. |
@@ -78,8 +78,23 @@ the network, so this gate tests offline *behavior*, not an air-gapped installer.
 It complements, rather than replaces, the complete source and browser suites.
 
 A passing gate validates the current checkout combination, **not** availability
-of those changes on PyPI or a hosted CI run. In particular the local Modict
-contract may share a version number with different published bytes, and Pynteract
-1.2.0 remains a local candidate until separately authorized and released. A
-public-install gate must be rerun after the required releases; do not advertise
-an installable public stack based only on this candidate gate.
+of those exact changes on PyPI or a hosted CI run. A checkout can share a version
+number with a published package while containing additional changes. Verify a
+public stack from published artifacts separately; do not infer byte identity from
+version strings or advertise it based only on this candidate gate. See the
+[27 October release verification](../docs/dependency-release-2026-10-27.md)
+for that release's scope and evidence, not proof of later checkout changes.
+
+## Reproducible browser runtime
+
+The Framework pins the Playwright driver; applications resolve the same version.
+Tests ignore inherited `PLAYWRIGHT_BROWSERS_PATH` so a running application cannot
+silently select another driver revision. By default they use Playwright's standard
+user cache. To select another prepared cache, run `uv run pytest --browser-cache PATH`.
+The test header reports the driver and cache. Missing default Chromium skips real
+browser checks; a missing explicitly requested cache fails with its expected path.
+Tests never download browsers, remove caches or select an arbitrary executable.
+Prepare Chromium explicitly using `uv run python -m playwright install chromium`
+(or the same command with `PLAYWRIGHT_BROWSERS_PATH=PATH` for a custom cache).
+A launch failure, including a missing headless shell or OS dependency, remains a
+failure rather than being hidden as a skip.
