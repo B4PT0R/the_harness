@@ -1,5 +1,18 @@
 # The Harness — backlog de la base neutre
 
+- [ ] **Démarrage et authentification du backend Docker — 7 novembre.**
+  La copie privée `credentials/auth.json` du 27 octobre était inutilisable alors
+  que les identifiants hôte fonctionnaient. Copie actualisée atomiquement, accès
+  compte vérifié dans le conteneur, santé revenue à `ok` et interface rouverte ;
+  conversation conservée, récupération du superviseur terminée sans changer l'image.
+  Clarifier le renouvellement des identifiants du backend, sans multiplier des
+  copies concurrentes de jetons de rafraîchissement. Distinguer aussi disponibilité
+  du socle et santé des services annexes : l'échec des quotas rendait la santé
+  `degraded`, bloquait le lanceur desktop et entraînait une boucle de redémarrage
+  du superviseur malgré un serveur et un worker accessibles. Ne pas simplement
+  accepter toute santé dégradée : conserver la vérification du worker, de
+  l'authentification et des services nécessaires au fonctionnement du socle.
+
 - [x] **Reprise après arrêt brutal / redémarrage du PC — 23 octobre.**
   Serveur et build UI indépendants du bureau graphique ; navigateur et tray attachés
   à graphical-session.target, lanceur capable de démarrer explicitement le navigateur.
