@@ -5,4 +5,6 @@ Comment=Open the local general-purpose agent interface
 Exec="@PYTHON@" -m the_harness.control open
 Icon=@REPO_ROOT@/assets/assistant.png
 Terminal=false
+# Wayland app ID emitted by the bundled Chromium for /ui/bootstrap.
+StartupWMClass=chrome-127.0.0.1__ui_bootstrap-Default
 Categories=Utility;

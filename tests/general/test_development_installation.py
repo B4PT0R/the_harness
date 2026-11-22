@@ -73,6 +73,7 @@ def test_service_installer_respects_environment_and_options(tmp_path, service_in
             assert f'ExecStart="{expected}" -m ' in content
     desktop = (tmp_path / "share/applications/the-harness.desktop").read_text()
     assert f'Exec="{python}" -m the_harness.control open' in desktop
+    assert "StartupWMClass=chrome-127.0.0.1__ui_bootstrap-Default" in desktop
     calls = Path(env["CALL_LOG"]).read_text()
     assert ("restart" in calls) == ("--no-start" not in options)
     assert ("expose_system_gi" in calls) == tray
