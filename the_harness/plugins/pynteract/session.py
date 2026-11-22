@@ -8,6 +8,7 @@ import signal
 import sys
 
 from pynteract import ExecutionInterrupted, Shell
+from pynteract_agent import install
 from the_framework.utils.tokens import truncate_middle
 
 from .protocol import (MAX_FRAME, MAX_OUTPUT_TOKENS, MAX_CAPTURE_CHARS,
@@ -145,6 +146,7 @@ async def main(fd):
                   capture_limit=MAX_CAPTURE_CHARS, hook_buffer=False,
                   pre_run_hook=started, stdin_hook=no_input,
                   stdout_hook=relay.output("stdout"), stderr_hook=relay.output("stderr"))
+    py = install(shell, include_shell_history=False, observe_shell_cells=False)
     # A Python signal handler runs in the interpreter's owning thread even when
     # synchronous user code blocks its event loop. Idle delivery is a no-op.
     previous_handler = signal.signal(signal.SIGUSR1, lambda *_: shell.interrupt())
@@ -168,8 +170,8 @@ async def main(fd):
                               "exports": agent._exports}
                 elif request["operation"] == "python_call":
                     target = request["save_as"]
-                    if not target.isidentifier() or target.startswith("_") or target == "agent":
-                        raise ValueError("save_as must be a public Python identifier other than agent.")
+                    if not target.isidentifier() or target.startswith("_") or target in {"agent", "py"}:
+                        raise ValueError("save_as must be a public Python identifier other than agent or py.")
                     value = await agent.python.call(request["name"], **request["arguments"])
                     shell.namespace[target] = value
                     result = {"status": "ok", "saved_as": target,
@@ -198,9 +200,12 @@ async def main(fd):
                 await send(writer, {"type": "result", "value": {"status": "error", "error": str(error)}})
     finally:
         signal.signal(signal.SIGUSR1, previous_handler)
-        shell.close()
-        writer.close()
-        await writer.wait_closed()
+        try:
+            await py.aclose()
+        finally:
+            shell.close()
+            writer.close()
+            await writer.wait_closed()
 
 
 if __name__ == "__main__":

@@ -30,7 +30,8 @@ dependencies = [
     "tiktoken",
     "uvicorn",
     "websockets",
-    "pynteract>=1.2.0,<2",
+    "pynteract>=1.4.1,<2",
+    "pynteract-agent>=0.1.0,<0.2",
 ]
 
 [project.optional-dependencies]

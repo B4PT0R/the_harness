@@ -84,6 +84,50 @@ def test_composition_binding_and_shutdown(runtime):
     assert "pynteract" in agent.registry("tools")
 
 
+def test_worker_attaches_py_without_observing_cells_and_preserves_the_proxy(runtime):
+    _, plugin = runtime
+
+    async def scenario():
+        result = await plugin.execute('''
+from pynteract_agent import install
+from the_framework.agent.runtime import backend
+from types import SimpleNamespace
+
+async def create(**payload):
+    assert not any("ordinary_cell_marker" in str(item) for item in payload["input"])
+    async def stream():
+        yield {"type": "response.output_item.done", "item": {
+            "type": "custom_tool_call", "name": "run_python_code",
+            "call_id": "py-test", "input": "py.end_turn(py.call_params['value'])",
+        }}
+        yield {"type": "response.completed", "response": {}}
+    return stream()
+
+
+class OfflineClient:
+    responses = SimpleNamespace(create=create)
+    async def authenticate(self, **kwargs):
+        return self
+    async def close(self):
+        pass
+
+assert install(__shell__) is py
+assert not py.session.history
+backend.AsyncOpenAI = OfflineClient
+original_proxy = agent
+ordinary_cell_marker = object()
+''', target="local")
+        assert result["status"] == "ok", result
+        reply = await plugin.execute('''
+value = await py("Return the original value", value=ordinary_cell_marker)
+agent.export({"same_value": value is ordinary_cell_marker, "same_proxy": agent is original_proxy})
+''', target="local")
+        assert reply["status"] == "ok", reply
+        assert reply["exports"]["result"] == {"same_value": True, "same_proxy": True}
+
+    asyncio.run(scenario())
+
+
 def test_native_identity_last_repr_and_explicit_projection(runtime):
     _, plugin = runtime
 

@@ -13,6 +13,12 @@ without a duplicate error field. Assign results to suppress their display. For a
 structured projection, use `agent.export(value, name="result")`: only strict JSON
 values are accepted, without pickle or custom encoders.
 
+`py` is attached to each Shell by default. Use `await py.ask(prompt)` for an
+explicit model call, or `await py(prompt, **params)` for a native Python result.
+Py has its own conversation and does not automatically import or observe
+ordinary cells. Only pass context authorized for the model; it can still run
+Python in that Shell. `py` does not replace the Harness `agent` proxy.
+
 Inside a cell, `agent` is a limited proxy, not the worker's Agent:
 - `await agent.tools(query=None)` returns active worker tool schemas.
 - `await agent.call("namespace.tool", user_feedback="…", **arguments)` runs a
