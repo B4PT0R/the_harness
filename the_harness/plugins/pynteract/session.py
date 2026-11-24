@@ -6,6 +6,7 @@ import json
 import socket
 import signal
 import sys
+from importlib.resources import files
 
 from pynteract import ExecutionInterrupted, Shell
 from pynteract_agent import install
@@ -147,6 +148,12 @@ async def main(fd):
                   pre_run_hook=started, stdin_hook=no_input,
                   stdout_hook=relay.output("stdout"), stderr_hook=relay.output("stderr"))
     py = install(shell, include_shell_history=False, observe_shell_cells=False)
+    instruction = py.agent.add_instruction(
+        files(__package__).joinpath("py_instructions.md").read_text(encoding="utf-8"),
+        name="the-harness",
+    )
+    # Py rebuilds from its recipe when the Shell changes namespace.
+    py.spec = type(py.spec)({**py.spec, "instructions": (*py.spec.instructions, instruction)})
     # A Python signal handler runs in the interpreter's owning thread even when
     # synchronous user code blocks its event loop. Idle delivery is a no-op.
     previous_handler = signal.signal(signal.SIGUSR1, lambda *_: shell.interrupt())

@@ -94,6 +94,9 @@ from the_framework.agent.runtime import backend
 from types import SimpleNamespace
 
 async def create(**payload):
+    assert "py.end_turn" in payload["instructions"]
+    assert payload["instructions"].count("## Working inside The Harness") == 1
+    assert "Pandora" in payload["instructions"]
     assert not any("ordinary_cell_marker" in str(item) for item in payload["input"])
     async def stream():
         yield {"type": "response.output_item.done", "item": {
@@ -126,6 +129,23 @@ agent.export({"same_value": value is ordinary_cell_marker, "same_proxy": agent i
         assert reply["exports"]["result"] == {"same_value": True, "same_proxy": True}
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("change", ["reset_namespace()", "set_namespace({})"])
+def test_py_retains_harness_instructions_on_namespace_change(runtime, change):
+    _, plugin = runtime
+    result = asyncio.run(plugin.execute(f"""
+def check(shell, previous):
+    old_agent = previous.agent
+    shell.{change}
+    assert shell.namespace["py"] is previous
+    assert previous.agent is not old_agent
+    assert previous.agent.configs.model == old_agent.configs.model
+    assert not previous.session.history
+    assert previous.agent.instructions.render().count("## Working inside The Harness") == 1
+check(__shell__, py)
+""", target="local"))
+    assert result["status"] == "ok", result
 
 
 def test_native_identity_last_repr_and_explicit_projection(runtime):
@@ -523,6 +543,36 @@ def test_job_kill_reset_shutdown_and_immediate_cancel(runtime):
             restored = await plugin.execute('agent.export("precious" in globals())', target="local")
             assert restored["session_id"] != live["session_id"]
             assert restored["exports"]["result"] is False
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("wait_for_start", [False, True])
+def test_job_kill_stops_the_previous_namespace_once(runtime, monkeypatch, wait_for_start):
+    _, plugin = runtime
+
+    async def scenario():
+        previous = await plugin.execute("marker = 42", target="local")
+        assert previous["status"] == "ok", previous
+        state = plugin._state("local")
+        shutdown = state.shutdown
+        stops = []
+
+        def track_shutdown(**kwargs):
+            stops.append(state.session_id)
+            return shutdown(**kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(state, "shutdown", track_shutdown)
+            job_id = (await plugin.job("import time; print('READY'); time.sleep(30)",
+                                       target="local"))["job_id"]
+            if wait_for_start:
+                await until_output(plugin, job_id, "READY")
+            final = await plugin.kill(job_id, target="local")
+        assert final["status"] == "interrupted" and final["namespace_lost"]
+        assert stops == [previous["session_id"]]
+        fresh = await plugin.execute("assert 'marker' not in globals()", target="local")
+        assert fresh["status"] == "ok" and fresh["session_id"] != previous["session_id"]
+
     asyncio.run(scenario())
 
 

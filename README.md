@@ -68,9 +68,12 @@ playback controls and a download link; see [setup and configuration](docs/tts.md
 ## Embedded Python
 
 The optional `pynteract` plugin runs persistent Python cells in a separate local
-process with the account's real permissions, not a sandbox. It supports native
-objects, worker-tool RPC and cancellable jobs. It requires Pynteract 1.2 or later
-(the current development lock uses the sibling checkout).
+process per target (`local` or `host`) with the account's real permissions,
+not a sandbox. Each session attaches `py`: use `await py.ask(...)` for text or
+`await py(...)` for a native result that stays in the Shell. The `agent` proxy
+handles worker-tool RPC and explicit JSON exports. The plugin requires
+Pynteract 1.4.1+ (1.x) and `pynteract-agent` 0.1.x. Workspace development uses
+the editable sibling checkouts via the root `requirements-dev.txt`.
 
 Per cell, stdout/stderr capture each keep a 256 Ki-character prefix plus an overflow
 marker. Live job notifications share a 256 KiB wire budget plus small notices;
@@ -239,7 +242,7 @@ services and data remain available. The owning client reconnects automatically;
 a manual stop wins, and disabling voice never reopens it. Installing or removing
 an entire plugin remains a separate change to startup composition.
 
-This checkout requires Framework 0.3.x, Modict 0.5.x, Pynteract 1.2 or newer
+This checkout requires Framework 0.3.x, Modict 0.5.x, Pynteract 1.4.1 or newer
 (within 1.x), and SDK 0.5.9 or newer. Local development uses the editable siblings
 above; wheel consumers resolve these minimum versions from PyPI. The Python
 distribution is **`b4pt0r-the-harness`**; imports remain `the_harness`. The unrelated

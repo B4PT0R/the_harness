@@ -7,7 +7,8 @@ No Framework changes, server routes, UI code, pickle or generic object serialize
 
 ## Example
 
-`pynteract.execute` accepts `code` and optional `timeout_seconds`:
+Call `pynteract.execute(code=..., target="local")` with optional
+`timeout_seconds`. For example, run this cell:
 
 ```python
 from collections import Counter
@@ -21,7 +22,7 @@ agent.export(dict(counter), name="counts")
 ```
 
 Or invoke `pynteract.call_python(name="counts", arguments_json='{"words":["c"]}',
-save_as="counter")`. Its return value remains a genuine Counter inside the child.
+save_as="counter", target="local")`. Its return value remains a genuine Counter inside the child.
 A later cell can use it without serializing/reconstructing it.
 
 Worker tool access uses a separate path:
@@ -110,21 +111,25 @@ Jobs continue between conversation turns; no automatic notification/wake is adde
   They and all Python objects are lost on worker/server restart. Success retains
   native objects for later cells; no cell is automatically replayed.
 
-The parent-side live tail is bounded, **not the child process's memory usage**:
-Pynteract still captures full cell output, and transport buffering can grow during
-very verbose synchronous code. Use a local log file for exhaustive long-run logs.
+Output capture is bounded to 256 Ki characters per stream, and live delivery
+has a shared 256 KiB wire budget per cell plus small overflow notices. Later
+text is discarded but counted; the capture retains a prefix, not a full log.
+These limits do **not** bound the child process's overall memory or disk usage.
+Use a local log file for exhaustive long-run logs.
 
 ## Lifecycle and limits
 
 - POSIX transport: anonymous socketpair inherited by a new process group. No
   network listener, authentication token, server plugin, or public endpoint.
-- Lazy start, one process per loaded extension; one cell at a time. Pynteract
-  uses its own namespace, `_`, magics, compiler state and bounded history.
+- Every tool requires `target="local"` (backend) or `target="host"` (configured
+  host service), without fallback. Each target lazily starts its own process and
+  namespace, with one cell at a time, `_`, magics, compiler state and bounded
+  history. Resetting or stopping one target does not reset the other.
 - No startup script is run; normal `Shell.arun`, not the interactive REPL.
 - Code 128 KiB; each newline-delimited JSON frame 1 MiB. Each returned output
   stream keeps first/last text totaling 4,000 tokens plus an omission marker via
   `the_framework.utils.tokens.truncate_middle`. Verbose output does not abort
-  execution. The Shell captures full output in memory before truncation.
+  execution. Capture overflow is reported separately from result truncation.
   Native fd stdout/stderr go to `/dev/null`; stdin is unavailable.
 - Foreground default deadline 60 seconds; jobs default to 900. Both accept a
   per-call deadline up to 900 seconds, covering startup,

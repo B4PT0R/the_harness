@@ -316,12 +316,20 @@ class PynteractExtension(AgentExtension):
         """
         state = self._state(target)
         job = self._get_job(state, job_id)
-        if not job["task"].done():
-            job["task"].cancel()
-            await asyncio.gather(job["task"], return_exceptions=True)
-            # A task cancelled before its first instruction has no request
-            # cleanup; kill still discards an already existing namespace.
-            await asyncio.to_thread(state.shutdown, cancel_job=False)
+        task = job["task"]
+        if not task.done():
+            if state.lock.locked():
+                # A started request owns shutdown while holding the lock.
+                if not task.cancelling():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            else:
+                # A job that hasn't entered its request has no cleanup yet.
+                # Keep the namespace reserved after its done callback runs.
+                async with state.lock:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                    await asyncio.to_thread(state.shutdown, cancel_job=False)
         return self._snapshot(job)
 
     @tool
