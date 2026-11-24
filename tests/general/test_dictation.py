@@ -133,6 +133,34 @@ def test_authenticated_routes_support_existing_mobile_pairing_and_reject_preview
         assert len(calls) == 2
 
 
+def test_cancelled_request_signals_worker_and_propagates_cancellation(monkeypatch):
+    started, closed = threading.Event(), threading.Event()
+
+    def transcribe(audio, language, cancelled):
+        started.set()
+        if cancelled.wait(2):
+            closed.set()
+        return "must not be returned"
+
+    monkeypatch.setattr(module, "transcribe_audio", transcribe)
+    file = upload()
+
+    async def scenario():
+        task = asyncio.create_task(module.DictationService().transcribe([file], "fr"))
+        try:
+            assert await asyncio.to_thread(started.wait, 2)
+            assert file.file.closed
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert await asyncio.to_thread(closed.wait, 2)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+
 def test_disconnected_request_signals_worker_to_close(monkeypatch):
     closed = threading.Event()
     def transcribe(audio, language, cancelled):

@@ -122,3 +122,60 @@ def test_real_event_sockets_suppress_only_local_host_notifications(tmp_path):
             phone.portal.call(notifications.notify, "local-closed")
             assert len(sender.messages) == 2
         assert not remote.event_connections
+
+
+@pytest.mark.parametrize("failure", [TimeoutError, asyncio.CancelledError])
+@pytest.mark.parametrize("returncode", [None, 0])
+def test_sender_cleans_up_interrupted_process(monkeypatch, failure, returncode):
+    from unittest.mock import AsyncMock, Mock
+    from the_harness.plugins.desktop_notifications.service import LinuxDesktopNotificationSender
+
+    process = Mock(returncode=returncode, wait=AsyncMock(return_value=0))
+    spawn = AsyncMock(return_value=process)
+
+    async def interrupted(wait, *, timeout):
+        assert timeout == 5
+        wait.close()
+        raise failure()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(asyncio, "wait_for", interrupted)
+
+    async def run():
+        sender = LinuxDesktopNotificationSender(executable="notify-send")
+        if failure is asyncio.CancelledError:
+            with pytest.raises(asyncio.CancelledError):
+                await sender(title="title", body="body")
+        else:
+            assert await sender(title="title", body="body") is False
+
+    asyncio.run(run())
+    assert process.kill.call_count == (returncode is None)
+    assert process.wait.await_count == 1
+
+
+@pytest.mark.parametrize("failure", [OSError, asyncio.CancelledError])
+def test_delivery_failure_is_optional_but_cancellation_propagates(tmp_path, caplog, failure):
+    from unittest.mock import AsyncMock
+
+    async def run():
+        sender = AsyncMock(side_effect=[failure("interrupted delivery"), True])
+        service = DesktopNotificationService(
+            tmp_path / "notifications.json", Transport(), sender=sender,
+        )
+        if failure is asyncio.CancelledError:
+            with pytest.raises(asyncio.CancelledError):
+                await service.notify("first")
+            assert "desktop notification delivery failed" not in caplog.text
+        else:
+            await service.notify("first")
+            assert "desktop notification delivery failed" in caplog.text
+
+        # A failed or cancelled delivery must not disable later notifications.
+        assert service.enabled is True
+        await service.notify("retry")
+        assert sender.await_count == 2
+        assert sender.await_args_list[0] == sender.await_args_list[1]
+        assert not service.path.exists()
+
+    asyncio.run(run())

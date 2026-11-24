@@ -2,10 +2,12 @@
 
 import asyncio
 
+import pytest
+
 from the_framework.agent import Agent
 from the_framework.agent.models.events import Event
 from the_framework.agent.runtime.bridge import ApplicationError
-from the_framework.agent.runtime.protocol import PromptRequest
+from the_framework.agent.runtime.protocol import CompactRequest, PromptRequest
 from the_framework.agent.runtime.worker import Worker
 from the_harness.quota_gate import wait_for_quota
 
@@ -90,6 +92,39 @@ def test_initial_bridge_outage_does_not_prevent_local_repair():
         command = PromptRequest(id="repair", prompt="repair")
         assert [event async for event in wait_for_quota(agent, command, execute)] == []
         assert ran == ["repair"]
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind", [PromptRequest, CompactRequest])
+def test_bridge_outage_after_refusal_keeps_command_held_until_allowed(kind):
+    async def run():
+        agent = Agent(client=object())
+        command = kind(id="held-offline", **({"prompt": "keep"} if kind is PromptRequest else {}))
+        attempts, ran = [], []
+
+        async def bridge(request):
+            attempts.append(request)
+            assert request.capability == "quota" and request.method == "admission"
+            assert command.status == agent.session.command_status(command.id) == "waiting"
+            assert agent.session.commands[command.id].deferred["id"] == command.id
+            assert not ran
+            if len(attempts) == 2:
+                raise ApplicationError("offline after refusal")
+            return {"allowed": len(attempts) == 3}
+
+        async def execute(received):
+            assert received is command and len(attempts) == 3
+            assert command.status == agent.session.command_status(command.id) == "active"
+            assert agent.session.commands[command.id].deferred is None
+            ran.append(command.id)
+            if False:
+                yield
+
+        agent.bridge.bind(bridge)
+        async def collect():
+            return [event async for event in wait_for_quota(agent, command, execute)]
+        assert await asyncio.wait_for(collect(), 5) == []
+        assert ran == [command.id]
     asyncio.run(run())
 
 

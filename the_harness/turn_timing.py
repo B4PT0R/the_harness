@@ -33,7 +33,7 @@ class TurnTiming:
             return None
         try:
             payload = json.loads(self.path.read_text())
-        except (FileNotFoundError, OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return None
         if not isinstance(payload, dict):
             return None

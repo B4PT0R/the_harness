@@ -45,9 +45,12 @@ class LinuxDesktopNotificationSender:
         )
         try:
             return await asyncio.wait_for(process.wait(), timeout=5) == 0
-        except TimeoutError:
-            process.kill()
+        except (TimeoutError, asyncio.CancelledError) as error:
+            if process.returncode is None:
+                process.kill()
             await process.wait()
+            if isinstance(error, asyncio.CancelledError):
+                raise
             return False
 
 

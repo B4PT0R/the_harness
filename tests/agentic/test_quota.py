@@ -124,6 +124,31 @@ def test_absent_credits_and_backend_error_are_explicit_and_never_spend(tmp_path)
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("percent,allowed", [(20, True), (100, False)])
+def test_admission_uses_usage_when_credit_listing_fails(tmp_path, percent, allowed):
+    async def run():
+        backend = Backend()
+        backend.percent = percent
+        backend.credit()
+
+        def unavailable():
+            raise RuntimeError("private credit endpoint detail")
+
+        backend.list = unavailable
+        quota = service(tmp_path, backend)
+        decision = await quota.admission()
+        assert decision == {
+            "allowed": allowed,
+            "reason": None if allowed else "quota_exhausted",
+            "error": "quota_backend_unavailable",
+        }
+        assert quota.windows["quota_7d"]["used_percent"] == percent
+        assert quota.context()["status"] == "unavailable"
+        assert not backend.calls and not quota.state["operations"]
+        assert not quota.store.path.exists()
+    asyncio.run(run())
+
+
 def test_concurrent_manual_and_automatic_consumers_share_one_receipt(tmp_path):
     async def run():
         backend = Backend()

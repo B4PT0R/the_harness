@@ -130,3 +130,69 @@ def test_host_opening_and_settings_are_unavailable_to_paired_clients(tmp_path):
     with pytest.raises(HttpError) as error:
         asyncio.run(service.open(str(file), SimpleNamespace(principal=SimpleNamespace(id="remote:desktop"))))
     assert error.value.status_code == 403
+
+
+def test_file_replaced_by_fifo_is_rejected_without_blocking(tmp_path, monkeypatch):
+    import os
+
+    target = tmp_path / "text.md"
+    target.write_text("text")
+    fifo = tmp_path / "replacement"
+    os.mkfifo(fifo)
+    original_open = os.open
+    opened = []
+
+    def replaced_open(path, flags):
+        assert path == target
+        assert flags & os.O_NONBLOCK
+        fd = original_open(fifo, flags)
+        opened.append(fd)
+        return fd
+
+    monkeypatch.setattr(module.os, "open", replaced_open)
+    with pytest.raises(HttpError) as error:
+        module.local_resource(str(target))
+    assert error.value.code == "not_regular_file"
+    assert len(opened) == 1
+    with pytest.raises(OSError):
+        os.fstat(opened[0])  # The rejected descriptor was closed as well.
+
+
+@pytest.mark.parametrize("failure", [TimeoutError, asyncio.CancelledError])
+@pytest.mark.parametrize("returncode", [None, 0])
+def test_interrupted_editor_command_reaps_process(monkeypatch, failure, returncode):
+    from unittest.mock import AsyncMock, Mock
+
+    process = SimpleNamespace(
+        returncode=returncode,
+        communicate=AsyncMock(side_effect=[failure(), (b"", None)]),
+        kill=Mock(),
+    )
+    spawn = AsyncMock(return_value=process)
+    monkeypatch.setattr(module.asyncio, "create_subprocess_exec", spawn)
+
+    with pytest.raises(failure):
+        asyncio.run(module.run_editor_command("editor", "file.md"))
+
+    assert process.communicate.await_count == 2
+    assert process.kill.call_count == (1 if returncode is None else 0)
+    spawn.assert_awaited_once_with(
+        "editor", "file.md", stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+
+
+@pytest.mark.parametrize("returncode", [0, 1])
+def test_editor_command_handles_output_and_exit_status(monkeypatch, returncode):
+    from unittest.mock import AsyncMock
+
+    process = SimpleNamespace(
+        returncode=returncode, communicate=AsyncMock(return_value=(b" editor\xff \n", None)),
+    )
+    monkeypatch.setattr(module.asyncio, "create_subprocess_exec", AsyncMock(return_value=process))
+    if returncode:
+        with pytest.raises(OSError, match="editor command failed"):
+            asyncio.run(module.run_editor_command("editor"))
+    else:
+        assert asyncio.run(module.run_editor_command("editor")) == "editor\ufffd"
+    process.communicate.assert_awaited_once()
