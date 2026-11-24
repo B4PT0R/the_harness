@@ -68,6 +68,18 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   scrollbar-gutter: stable;
 }
 .conversation, .settings-content, .settings-nav, .message pre { scrollbar-color: var(--color-scrollbar) transparent; scrollbar-width: thin; }
+.conversation-history { display: flex; justify-content: center; margin-bottom: var(--space-6); }
+.conversation-history button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--button-size);
+  padding-inline: var(--space-4);
+  border-radius: 999px;
+  font-size: var(--font-size-control);
+}
+.conversation-history .icon { width: 1em; height: 1em; color: var(--color-muted); }
 .message { margin: 0 0 var(--space-6); line-height: var(--line-height-reading); overflow-wrap: anywhere; }
 .message-live {
   display: block;

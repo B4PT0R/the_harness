@@ -7,6 +7,22 @@ import pytest
 
 
 @pytest.mark.parametrize("width", [1280, 390])
+def test_history_button_is_centered_and_loads_previous_messages(page, width, tmp_path):
+    page.set_viewport_size({"width": width, "height": 800})
+    button = page.get_by_role("button", name="Messages précédents", exact=True)
+    assert button.inner_text() == "Messages précédents"
+    assert button.evaluate("""el => {
+      const row = el.parentElement.getBoundingClientRect();
+      const button = el.getBoundingClientRect();
+      return Math.abs(row.left + row.width / 2 - button.left - button.width / 2) <= 1;
+    }""")
+    button.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / f"history-{width}.png"))
+    button.click()
+    page.wait_for_function("window.requests.some(r => r.path === 'session?before=older')")
+
+
+@pytest.mark.parametrize("width", [1280, 390])
 def test_voice_and_delegated_answers_stay_distinct_live_and_after_reload(page, width):
     page.set_viewport_size({"width": width, "height": 800})
     backend = {"id": "backend-answer", "type": "message", "role": "assistant",
