@@ -1,4 +1,4 @@
-"""Opt-in real Docling checks: HARNESS_DOCUMENTS_LIVE=1 uv run pytest -q -s ..."""
+"""Opt-in real Docling checks: HARNESS_DOCUMENTS_LIVE=1 python -m pytest -q -s ..."""
 
 import asyncio
 import os

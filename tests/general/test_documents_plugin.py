@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import threading
 from types import MethodType
 
 import pytest
@@ -105,6 +106,41 @@ def test_bad_options_missing_input_and_failed_conversion_do_not_publish(tmp_path
     assert list(plugin.root.iterdir()) == []
 
 
+@pytest.mark.parametrize("failure", ["cancelled", "missing_metadata", "invalid_metadata"])
+def test_interrupted_publication_cleans_work_and_allows_retry(tmp_path, failure):
+    _, plugin = setup(tmp_path)
+    source = tmp_path / "test.pdf"
+    source.write_bytes(b"synthetic document")
+
+    async def interrupted(self, source, output, options):
+        write_conversion(output)
+        metadata = output / "metadata.json"
+        if failure == "cancelled":
+            raise asyncio.CancelledError()
+        if failure == "missing_metadata":
+            metadata.unlink()
+        else:
+            metadata.write_text("{", encoding="utf-8")
+
+    plugin._convert = MethodType(interrupted, plugin)
+    expected = {"cancelled": asyncio.CancelledError, "missing_metadata": FileNotFoundError,
+                "invalid_metadata": json.JSONDecodeError}[failure]
+
+    async def run():
+        with pytest.raises(expected):
+            await plugin.open_document(str(source))
+        assert list(plugin.root.iterdir()) == []
+        calls = []
+        fake_conversion(plugin, calls)
+        opened = await plugin.open_document(str(source))
+        assert not opened["cached"] and len(calls) == 1
+        assert plugin.read_document(opened["document_id"], limit=8)["text"] == "## Titre"
+        assert sorted(path.name for path in plugin.root.iterdir()) == [opened["document_id"]]
+
+    asyncio.run(run())
+    assert source.read_bytes() == b"synthetic document"
+
+
 @pytest.mark.parametrize("cancel", [False, True])
 def test_conversion_timeout_and_cancellation_reap_child(tmp_path, monkeypatch, cancel):
     _, plugin = setup(tmp_path)
@@ -138,3 +174,44 @@ def test_conversion_timeout_and_cancellation_reap_child(tmp_path, monkeypatch, c
 def test_runtime_is_separate_and_importing_plugin_does_not_import_docling():
     assert (RUNTIME / "uv.lock").is_file()
     assert "docling" not in sys.modules
+
+
+def test_cancelled_snapshot_keeps_lock_and_work_directory_until_thread_finishes(tmp_path):
+    async def run():
+        source = tmp_path / "test.pdf"
+        source.write_bytes(b"document")
+        _, plugin = setup(tmp_path)
+        fake_conversion(plugin, [])
+        started = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+        snapshot = plugin._snapshot
+        targets = []
+
+        def blocked(source, target):
+            targets.append(target)
+            loop.call_soon_threadsafe(started.set)
+            assert release.wait(5)
+            return snapshot(source, target)
+
+        plugin._snapshot = blocked
+        opening = asyncio.create_task(plugin.open_document(str(source)))
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            opening.cancel()
+            await asyncio.sleep(0)
+            assert not opening.done()
+            assert plugin._lock.locked()
+            assert targets[0].parent.is_dir()
+            opening.cancel()  # Repeated cancellation must not detach the copy either.
+            await asyncio.sleep(0)
+            assert not opening.done()
+        finally:
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await opening
+        assert not plugin._lock.locked()
+        assert not targets[0].parent.exists()
+        plugin._snapshot = snapshot
+        assert (await plugin.open_document(str(source)))["status"] == "success"
+    asyncio.run(run())

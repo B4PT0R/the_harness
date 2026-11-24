@@ -7,13 +7,21 @@ installation and voice downloads are separate, explicit setup steps.
 
 ## Setup
 
-From the repository root:
+Choose a compatible Python 3.12 interpreter (the current environment or a separate
+environment managed however you prefer). The following uses pip as an example;
+no environment manager is required. From the repository root:
 
 ```sh
-uv sync --project the_harness/plugins/tts/runtime --frozen
-the_harness/plugins/tts/runtime/.venv/bin/python -m piper.download_voices \
+python -m pip install "piper-tts==1.8.0"
+python -m piper.download_voices \
   --data-dir "$HOME/.local/share/piper/voices" fr_FR-siwis-medium
 ```
+
+Set `tts.python` in session configuration, or `THE_HARNESS_TTS_PYTHON`
+in the server environment, to the absolute path of that interpreter when it differs
+from the server's Python. Without an override, an existing bundled runtime
+`.venv/bin/python` is reused; otherwise the server's current interpreter is used.
+No environment is created or synchronized automatically.
 
 The default voice is `~/.local/share/piper/voices/fr_FR-siwis-medium.onnx`, alongside
 its `.onnx.json` configuration. Keep its upstream MODEL_CARD with the voice:

@@ -73,6 +73,19 @@ def test_input_is_bounded(tmp_path, text):
     assert not list(plugin.root.iterdir())
 
 
+def test_unencodable_text_does_not_start_a_child(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    _, plugin = setup(tmp_path)
+    plugin.config.python = sys.executable
+    spawn = AsyncMock()
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    with pytest.raises(UnicodeEncodeError):
+        asyncio.run(plugin.synthesize("\ud800"))
+    spawn.assert_not_awaited()
+    assert not list(plugin.root.iterdir())
+
+
 def test_missing_model_and_runtime_are_actionable_errors(tmp_path):
     _, plugin = setup(tmp_path)
     Path(plugin.config.model + ".json").unlink()
@@ -80,7 +93,7 @@ def test_missing_model_and_runtime_are_actionable_errors(tmp_path):
         asyncio.run(plugin.synthesize("Bonjour"))
     Path(plugin.config.model + ".json").write_text("{}")
     plugin.config.python = str(tmp_path / "no-python")
-    with pytest.raises(RuntimeError, match="uv sync"):
+    with pytest.raises(RuntimeError, match="tts.python"):
         asyncio.run(plugin.synthesize("Bonjour"))
     assert not list(plugin.root.iterdir())
 

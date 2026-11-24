@@ -2,6 +2,7 @@ import asyncio
 import os
 from pathlib import Path
 import signal
+import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 import wave
@@ -41,9 +42,12 @@ class TTSExtension(AgentExtension):
 
     async def _synthesize(self, text, model, output):
         configured = self.config.python or os.environ.get("THE_HARNESS_TTS_PYTHON")
-        python = Path(configured).expanduser() if configured else RUNTIME / ".venv/bin/python"
+        private_python = RUNTIME / ".venv/bin/python"
+        python = Path(configured).expanduser() if configured else (
+            private_python if private_python.is_file() else Path(sys.executable))
         if not python.is_file():
-            raise RuntimeError("Piper runtime missing. Run: uv sync --project the_harness/plugins/tts/runtime --frozen")
+            raise RuntimeError("Piper interpreter missing. Install the runtime with your chosen installer and set tts.python; see docs/tts.md.")
+        encoded = text.encode("utf-8")
         with (output.parent / "piper.log").open("wb") as log:
             process = await asyncio.create_subprocess_exec(
                 str(python), str(RUNTIME / "synthesize.py"), str(model), str(output),
@@ -53,7 +57,7 @@ class TTSExtension(AgentExtension):
                      "HF_HUB_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1"},
             )
             try:
-                await asyncio.wait_for(process.communicate(text.encode("utf-8")), self.config.timeout_seconds)
+                await asyncio.wait_for(process.communicate(encoded), self.config.timeout_seconds)
             except (asyncio.CancelledError, TimeoutError):
                 if process.returncode is None:
                     try:

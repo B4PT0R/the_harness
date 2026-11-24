@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import shutil
+import sys
 import subprocess
 import tempfile
 
@@ -21,10 +22,7 @@ CASES = {
 
 
 def main():
-    uv = shutil.which("uv")
-    if not uv:
-        raise SystemExit("uv is required")
-    repos = {name: ROOT.parent / name for name in ("modict", "pynteract", *CASES)}
+    repos = {name: ROOT.parent / name for name in ("codex-backend-sdk", "modict", "pynteract", *CASES)}
     for repo in repos.values():
         if not (repo / "pyproject.toml").is_file():
             raise SystemExit(f"Missing sibling checkout: {repo}")
@@ -42,13 +40,13 @@ def main():
 
     wheels = work / "wheels"
     for repo in repos.values():
-        run(uv, "build", "--wheel", "--out-dir", wheels, repo)
-    run(uv, "venv", "--python", "3.12", work / "venv")
+        run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", wheels, repo)
+    run(sys.executable, "-m", "venv", work / "venv")
     python = work / "venv/bin/python"
-    # The SDK is intentionally a released dependency; other four wheels are local candidates.
-    run(uv, "pip", "install", "--python", python, *sorted(wheels.glob("*.whl")),
-        "codex-backend-sdk==0.5.9", "pytest", "httpx2>=2.0.0")
-    run(uv, "pip", "check", "--python", python)
+    # All sibling candidates, including the SDK, are built from local sources.
+    run(python, "-m", "pip", "install", *sorted(wheels.glob("*.whl")),
+        "pytest", "httpx2>=2.0.0")
+    run(python, "-m", "pip", "check")
     run(python, "-c", """
 import importlib, importlib.metadata, sys
 from pathlib import Path

@@ -49,17 +49,17 @@ Node discovers both layers, including newly added agentic tests.
 
 ## Installed-wheel integration gate
 
-From a workspace containing sibling `modict`, `pynteract`, `the_framework` and
+From a workspace containing sibling `codex-backend-sdk`, `modict`, `pynteract`, `the_framework` and
 `the_harness` checkouts:
 
 ```sh
 python3 scripts/check-wheel-integration.py
 ```
 
-This local/CI entry point requires `uv`, Python 3.12 and package-index access for
-build/runtime/test dependencies. It builds all four candidates, creates a fresh
-virtualenv, installs those wheels with the released `codex-backend-sdk==0.5.9`,
-runs `uv pip check` and asserts package imports resolve inside that virtualenv.
+This local/CI entry point requires Python 3.12 with pip and venv and package-index access for
+build/runtime/test dependencies. It builds all five candidates, creates a fresh
+virtualenv, installs those wheels including the local SDK candidate,
+runs `python -m pip check` and asserts package imports resolve inside that virtualenv.
 It bootstraps the packaged starter outside the checkouts, then copies and runs
 selected durable tests outside their source trees:
 

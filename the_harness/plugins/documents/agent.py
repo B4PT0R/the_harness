@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 import re
 import signal
+import sys
 from tempfile import TemporaryDirectory
 
 from the_framework.agent import AgentExtension, tool
 from the_framework.agent.models.config import Config
+from the_framework.utils.persistence import complete_before_cancel
 
 RUNTIME = Path(__file__).parent / "runtime"
 MAX_FILE_BYTES = 100 * 1024 * 1024
@@ -69,9 +71,11 @@ class DocumentsExtension(AgentExtension):
 
     async def _convert(self, source, output, options):
         configured = self.config.python or os.environ.get("THE_HARNESS_DOCUMENTS_PYTHON")
-        python = Path(configured).expanduser() if configured else RUNTIME / ".venv/bin/python"
+        private_python = RUNTIME / ".venv/bin/python"
+        python = Path(configured).expanduser() if configured else (
+            private_python if private_python.is_file() else Path(sys.executable))
         if not python.is_file():
-            raise RuntimeError("Docling runtime missing. Run: uv sync --project the_harness/plugins/documents/runtime --frozen")
+            raise RuntimeError("Docling interpreter missing. Install the runtime with your chosen installer and set documents.python; see docs/documents.md.")
         timeout = self.config.timeout_seconds
         if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 900:
             raise ValueError("documents.timeout_seconds must be an integer from 1 to 900.")
@@ -130,7 +134,10 @@ class DocumentsExtension(AgentExtension):
                 work = Path(temporary)
                 os.chmod(work, 0o700)
                 snapshot = work / ("source" + source.suffix.lower())
-                digest, size = await asyncio.to_thread(self._snapshot, source, snapshot)
+                # A cancelled await cannot stop a thread. Keep its directory and
+                # conversion lock alive until the finite snapshot has finished.
+                digest, size = await complete_before_cancel(
+                    asyncio.to_thread(self._snapshot, source, snapshot))
                 key = hashlib.sha256()
                 for value in (digest, source.suffix.lower(), json.dumps(options, sort_keys=True),
                               (RUNTIME / "uv.lock").read_text(), (RUNTIME / "convert.py").read_text()):

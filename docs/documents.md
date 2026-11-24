@@ -7,12 +7,21 @@ and external Docling plugins.
 
 ## Setup
 
-From the repository root:
+Choose a compatible Python 3.12 interpreter (the current environment or a separate
+environment managed however you prefer). The following uses pip as an example;
+no environment manager is required. From the repository root:
 
 ```sh
-uv sync --project the_harness/plugins/documents/runtime --frozen
-the_harness/plugins/documents/runtime/.venv/bin/python the_harness/plugins/documents/runtime/prepare.py
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2.2,<3" "torchvision<1"
+python -m pip install "docling[rapidocr]==2.142.1" "odfdo>=3.22,<4"
+python the_harness/plugins/documents/runtime/prepare.py
 ```
+
+Set `documents.python` in session configuration, or `THE_HARNESS_DOCUMENTS_PYTHON`
+in the server environment, to the absolute path of that interpreter when it differs
+from the server's Python. Without an override, an existing bundled runtime
+`.venv/bin/python` is reused; otherwise the server's current interpreter is used.
+No environment is created or synchronized automatically.
 
 Installation downloads dependencies and local layout, table and Latin OCR models
 (approximately 682 MB of model files, plus the Python environment). Conversion
