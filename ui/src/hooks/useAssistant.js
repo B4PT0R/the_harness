@@ -3,6 +3,7 @@ import { clientEventsUrl, clientOutput } from "../client-output.js";
 import { api as defaultApi } from "../api";
 import { RemoteRealtimeTranscriptAssembler } from "../realtime-transcript";
 import { voiceSession } from "../voice";
+import { getSessionStorage } from "../storage.js";
 import { translate } from "../locales.js";
 import { contextState, initialContext } from "../context.js";
 import { initialServer, restartPending, restoreServer, serverLifecycle } from "../server-lifecycle.js";
@@ -28,7 +29,7 @@ export function useAssistant({ request = defaultApi, eventsUrl = `${location.pro
   const contextRevision = useRef(0);
   const [error, setError] = useState("");
   const restartKey = `server-restart:${eventsUrl}`;
-  const [server, setServer] = useState(() => restoreServer(window.sessionStorage, restartKey));
+  const [server, setServer] = useState(() => restoreServer(getSessionStorage(), restartKey));
   const serverRef = useRef(server);
   const updateServer = useCallback((output) => {
     const next = serverLifecycle(serverRef.current, output);
@@ -84,7 +85,7 @@ export function useAssistant({ request = defaultApi, eventsUrl = `${location.pro
         if (mounted) setError(message);
       },
       undefined,
-      { storage: window.sessionStorage, storageKey: `voice:${eventsUrl}` },
+      { storage: getSessionStorage(), storageKey: `voice:${eventsUrl}` },
     );
     voice.current = session;
     if (connection === "Connected") {
@@ -221,7 +222,6 @@ export function useAssistant({ request = defaultApi, eventsUrl = `${location.pro
           transportReady = output.type !== "server_restarting";
           if (output.type === "server_restart_failed") refreshStatus().catch(fail);
         }
-        if (output.type === "subagent_event") setSubagents((items) => subagentActivities(items, output));
         if (output.type === "realtime_control_requested") {
           void voice.current?.control(output);
         }
