@@ -11,7 +11,7 @@ import { QuotaGauge } from "./components/QuotaGauge";
 import { ContextGauge } from "./components/ContextGauge";
 import { CacheHitStatus } from "./components/CacheHitStatus";
 import { Settings } from "./components/Settings";
-import { ResourceRequest } from "./components/ResourceLink";
+import { OpenWebLinksOnClient, ResourceRequest } from "./components/ResourceLink";
 import "./theme.css";
 import "./style.css";
 
@@ -32,7 +32,7 @@ function Assistant({ request = api, eventsUrl, eventProtocol, brandIcon = "./ass
     catch (failure) { state.setError(failure.message); }
     finally { setOpeningBrowser(false); }
   }
-  return <ResourceRequest.Provider value={request}><AppShell preview={preview} indicators={<>
+  return <ResourceRequest.Provider value={request}><OpenWebLinksOnClient.Provider value={mobile && !preview}><AppShell preview={preview} indicators={<>
     <QuotaGauge quota={quota} readOnly={preview} />
     <ContextGauge context={state.context} disabled={preview || !connected || state.sending || dictating || state.voiceState !== "idle"} onCompact={state.compact} />
     <CacheHitStatus stats={state.context.cacheHit} />
@@ -48,7 +48,7 @@ function Assistant({ request = api, eventsUrl, eventProtocol, brandIcon = "./ass
       context={state.context}
       activity={state.activity} error={state.error} onDismissError={() => state.setError("")} onSubmit={state.send} onToggleVoice={state.toggleVoice} onInterrupt={state.interrupt}
     />
-  </AppShell></ResourceRequest.Provider>;
+  </AppShell></OpenWebLinksOnClient.Provider></ResourceRequest.Provider>;
 }
 export function AssistantApp(props) {
   return <LocaleProvider><Assistant {...props} /></LocaleProvider>;

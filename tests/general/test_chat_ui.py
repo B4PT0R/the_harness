@@ -862,6 +862,25 @@ def test_preview_cannot_open_local_browser(page, preview_client):
     assert not page.evaluate("window.requests.some(r => r.path === 'browser/open')")
 
 
+def test_remote_mobile_follows_external_https_without_opening_the_pc_browser(page):
+    page.goto("https://harness.ts.net/")
+    page.get_by_role("button", name="Réglages", exact=True).wait_for()
+    page.evaluate("""() => window.emit({ type: 'command_event', event: {
+      type: 'agent.text.delta', item_id: 'remote-link', channel: 'output', sequence: 1,
+      delta: '[Site](https://example.org/from-chat)'
+    } })""")
+    # Chromium stands in for the WebView: its main-frame navigation is the
+    # gesture Android intercepts. No network request leaves the test context.
+    page.route("https://example.org/from-chat", lambda route: route.fulfill(body="Local test"))
+    with page.expect_request("https://example.org/from-chat") as navigation:
+        page.get_by_role("link", name="Site", exact=True).click()
+    assert navigation.value.is_navigation_request()
+    assert navigation.value.frame == page.main_frame
+    page.wait_for_url("https://example.org/from-chat")
+    page.go_back()
+    page.wait_for_url("https://harness.ts.net/")
+
+
 def test_remote_mobile_has_no_local_browser_button(page):
     page.goto("https://harness.ts.net/")
     page.get_by_role("button", name="Réglages", exact=True).wait_for()
