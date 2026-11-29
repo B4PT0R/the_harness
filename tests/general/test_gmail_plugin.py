@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 from the_framework.server.api.endpoints import HttpError, Principal
 
 from the_harness.app import create_app
-from the_harness.plugins.gmail.client import GmailClient, GmailError, credentials, read_mime
+from the_harness.plugins.gmail.client import TOKEN_URL, GmailClient, GmailError, credentials, read_mime
 from the_harness.plugins.gmail.server import GmailService, TTL, mail
 
 KEYS = {"client_id": "fake-id", "client_secret": "fake-secret", "refresh_token": "fake-refresh"}
@@ -143,3 +143,83 @@ def test_gmail_route_is_registered_and_authenticated(tmp_path):
         response = client.get(url, headers=headers)
         assert response.status_code == 404 and response.json()["error"]["code"] == "gmail_approval_expired"
         assert client.post(url, headers=headers, json={"action": "send"}).status_code == 422
+
+
+@pytest.mark.parametrize("platform", ["local", "android"])
+def test_oauth_settings_store_only_this_installation(tmp_path, monkeypatch, platform):
+    import base64
+    from hashlib import sha256
+    from urllib.parse import parse_qs, urlsplit
+
+    from the_harness.plugins.gmail.oauth import CALLBACK, SCOPES, SETTINGS
+
+    monkeypatch.delenv("THE_HARNESS_GMAIL_CREDENTIALS_FILE", raising=False)
+    local, private = "http://127.0.0.1:48887", "https://computer.example.ts.net"
+    calls = []
+    async def exchange(self, keys, redirect, code, verifier, scopes):
+        assert code == "fake-code" and scopes == SCOPES
+        calls.append((redirect, base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")))
+        return {**keys, "refresh_token": "test-refresh"}, "fixture@example.org"
+    monkeypatch.setattr(GmailClient, "exchange", exchange)
+    data = tmp_path / "install-a"
+    data.mkdir()
+    app = create_app(data_root=data, token="local", browser_token="browser", origin=local,
+                     managed_remote_endpoint=private, browser_runtime_root=data, client_remote_root=data)
+    with TestClient(app, base_url=local) as client:
+        remote = app.state.application.default_session.services["client_remote"]
+        if platform == "android":
+            _, token = remote.clients.issue("phone", platform="android")
+            origin, credentials = private, {"Cookie": "harness_mobile=" + token, "Origin": private}
+            other = local
+        else:
+            origin, credentials = local, {"Authorization": "Bearer local"}
+            other = private
+        settings, callback = origin + SETTINGS, origin + CALLBACK
+        assert client.get(settings).status_code == 401
+        status = client.get(settings, headers=credentials).json()
+        assert status == {"mode": "settings", "redirect_uri": callback, "email": None, "flow": "idle"}
+        keys = {"client_id": "test.apps.googleusercontent.com", "client_secret": "fixture-secret"}
+        invalid = client.post(settings, headers=credentials, json={**keys, "client_secret": "bad secret"})
+        assert invalid.status_code == 422 and "bad secret" not in invalid.text
+        result = client.post(settings, headers=credentials, json=keys)
+        assert result.status_code == 200 and "fixture-secret" not in result.text
+        auth = parse_qs(urlsplit(result.json()["authorization_url"]).query)
+        assert auth["redirect_uri"] == [callback] and set(auth["scope"][0].split()) == set(SCOPES)
+        params = {"state": auth["state"][0], "code": "fake-code", "scope": "provider-extra", "authuser": "0"}
+        stored = data / "gmail-oauth.json"
+        assert not stored.exists()
+        assert client.get(other + CALLBACK, params=params, follow_redirects=False).headers["location"].endswith("failed")
+        assert client.get(callback, params={**params, "state": "wrong"}, follow_redirects=False).headers["location"].endswith("failed")
+        assert not calls
+        assert client.get(callback, params=params, follow_redirects=False).headers["location"].endswith("ok")
+        assert client.get(callback, params=params, follow_redirects=False).headers["location"].endswith("failed")
+        assert calls == [(callback, auth["code_challenge"][0])]
+        assert stored.stat().st_mode & 0o777 == 0o600
+        assert json.loads(stored.read_text()) == {**keys, "refresh_token": "test-refresh", "email": "fixture@example.org"}
+        status = client.get(settings, headers=credentials)
+        assert status.json()["email"] == "fixture@example.org" and "test-refresh" not in status.text
+        assert client.delete(settings, headers=credentials).json()["email"] is None
+        assert not stored.exists()
+
+
+def test_oauth_token_exchange_checks_permissions_and_google_account():
+    from urllib.parse import parse_qs
+    from the_harness.plugins.gmail.oauth import SCOPES
+
+    scopes = [" ".join(SCOPES)]
+    def transport(req):
+        if str(req.url) == TOKEN_URL:
+            body = parse_qs(req.content.decode())
+            assert body["code_verifier"] == ["fake-verifier"]
+            assert body["grant_type"] == ["authorization_code"]
+            return httpx.Response(200, json={"scope": scopes[0], "refresh_token": "fake-refresh", "access_token": "fake-access"})
+        assert str(req.url).endswith("/profile") and req.headers["Authorization"] == "Bearer fake-access"
+        return httpx.Response(200, json={"emailAddress": "fixture@example.org"})
+    client = GmailClient(httpx.MockTransport(transport))
+    keys = {"client_id": "fixture", "client_secret": "fake-secret"}
+    def exchange():
+        return asyncio.run(client.exchange(keys, "https://test.example/callback", "fake-code", "fake-verifier", SCOPES))
+    assert exchange() == ({**keys, "refresh_token": "fake-refresh"}, "fixture@example.org")
+    scopes[0] = SCOPES[0]
+    with pytest.raises(GmailError, match="permissions"):
+        exchange()

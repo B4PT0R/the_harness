@@ -1043,3 +1043,30 @@ def test_gmail_review_previews_before_human_send(page, width):
     card.get_by_text("Mail envoyé.", exact=True).wait_for()
     assert page.evaluate(sent) == [{"action": "send", "confirmation": "b" * 64}]
     assert confirm.count() == 0
+
+
+def test_gmail_settings_import_and_refresh_on_paired_phone(page):
+    page.set_viewport_size({"width": 390, "height": 800})
+    redirect = "https://computer.example.ts.net/api/v1/gmail/oauth/callback"
+    page.evaluate("redirect => { window.remoteClient = true; window.gmailSettings = {mode: 'settings', redirect_uri: redirect, flow: 'idle'}; }", redirect)
+    page.get_by_role("button", name="Réglages", exact=True).click()
+    page.get_by_role("button", name="Gmail", exact=True).click()
+    section = page.locator("#settings-gmail")
+    assert section.get_by_label("URI de redirection à copier").input_value() == redirect
+    upload = section.get_by_label("Fichier JSON du client OAuth Google")
+    upload.set_input_files({"name": "wrong.json", "mimeType": "application/json", "buffer": b"{}"})
+    section.get_by_text("Choisis le fichier JSON", exact=False).wait_for()
+    upload.set_input_files({"name": "client.json", "mimeType": "application/json",
+                            "buffer": b'{"web":{"client_id":"test.apps.googleusercontent.com","client_secret":"fixture-only"}}'})
+    authorize = section.get_by_role("link", name="Autoriser dans Google")
+    assert authorize.get_attribute("target") == "_self"
+    assert authorize.get_attribute("href").startswith("https://accounts.google.com/")
+    assert "fixture-only" not in section.inner_text()
+    assert section.evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.screenshot(path="/tmp/harness-gmail-mobile-settings.png")
+    page.evaluate("Object.assign(gmailSettings, { email: 'fixture@example.org', flow: 'idle' }); dispatchEvent(new Event('focus'))")
+    section.get_by_text("Compte connecté : fixture@example.org", exact=True).wait_for()
+    assert authorize.count() == 0
+    section.get_by_role("button", name="Déconnecter Gmail", exact=True).click()
+    section.get_by_role("button", name="Confirmer la déconnexion", exact=True).click()
+    section.get_by_text("Aucun compte connecté.", exact=True).wait_for()

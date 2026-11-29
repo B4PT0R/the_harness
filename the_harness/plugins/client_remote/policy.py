@@ -10,6 +10,8 @@ import modict
 from the_framework.server.clients.remote import RemoteClientPolicy
 
 
+GMAIL_SETTINGS = "/api/v1/gmail/settings"
+
 # Settings belong to the canonical session, regardless of the paired client.
 SHARED_SETTINGS_API = frozenset({
     ("GET", "/api/v1/client-remote/context"),
@@ -125,6 +127,8 @@ def mobile_api_allowed(method, path):
     if "//" in path or any(part in {".", ".."} for part in path.split("/")):
         return False
     if shared_settings_allowed(method, path):
+        return True
+    if path == GMAIL_SETTINGS and method in {"GET", "POST", "DELETE"}:
         return True
     if method in {"GET", "POST"} and path.rpartition("/")[0] == "/api/v1/gmail/approvals":
         return True

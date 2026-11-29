@@ -12,10 +12,11 @@ from email.message import EmailMessage
 
 from starlette.responses import JSONResponse
 from the_framework.server.api.declarations import endpoint
-from the_framework.server.api.endpoints import HttpError
+from the_framework.server.api.endpoints import HttpError, endpoint_declarations
 
 from ..client_remote.contributions import DESKTOP_ACCESS
-from .client import GmailClient, GmailError, credentials, fingerprint, message_id
+from .client import GmailClient, GmailError, credentials, fingerprint, message_id, read_credentials
+from .oauth import GmailOAuth, SETTINGS
 
 ROOT = "/api/v1/gmail/approvals"
 ROUTE = ROOT + "/{id}"
@@ -64,12 +65,18 @@ def mail(to, subject, body, sender):
 
 
 class GmailService:
-    def __init__(self, client=None, load_credentials=credentials, clock=time.monotonic):
+    def __init__(self, client=None, load_credentials=credentials, clock=time.monotonic, oauth=None):
         self.client = client if client is not None else GmailClient()
         self.load_credentials = load_credentials
         self.clock = clock
+        self.oauth = oauth
         self.reviews = {}
         self._review_key = secrets.token_bytes(32)
+
+    def endpoint_declarations(self):
+        from the_framework.server.api.declarations import Endpoint
+        approvals = (Endpoint.from_function(self.review), Endpoint.from_function(self.decide))
+        return (*approvals, *endpoint_declarations(self.oauth)) if self.oauth else approvals
 
     async def _run(self, keys, method, **payload):
         try:
@@ -170,10 +177,20 @@ class GmailService:
 
 
 def configure(context):
-    context.contribute(DESKTOP_ACCESS, lambda access: access.add_subtree(ROOT, {"GET", "POST"}, include_base=False))
+    def configure_access(access):
+        access.add_subtree(ROOT, {"GET", "POST"}, include_base=False)
+        access.add_exact(*((method, SETTINGS) for method in ("GET", "POST", "DELETE")))
+    context.contribute(DESKTOP_ACCESS, configure_access)
 
 
-def build_service(runtime):
-    service = GmailService()
+def build_service(context, runtime, client_remote=None):
+    client = GmailClient()
+    oauth = GmailOAuth(context.require("session_path").parent, context.get("origin"), client,
+                      network=getattr(client_remote, "network", None), validation=context.get("validation", False))
+
+    def load():
+        return credentials() if oauth.managed else read_credentials(oauth.path)[0]
+
+    service = GmailService(client, load_credentials=load, oauth=oauth)
     runtime.bridge.register("gmail", service.handle)
     return service

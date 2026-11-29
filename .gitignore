@@ -22,3 +22,8 @@ android/.gradle/
 android/**/build/
 android/local.properties
 android/.kotlin/
+
+# Local Gmail OAuth files; keep them outside the checkout.
+client_secret*.json
+gmail-oauth.json
+.gmail-oauth-*

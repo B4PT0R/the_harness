@@ -27,6 +27,10 @@ def credentials():
     path = os.environ.get("THE_HARNESS_GMAIL_CREDENTIALS_FILE")
     if not path:
         raise GmailError("Gmail is not connected. See docs/gmail.md when ready.")
+    return read_credentials(path)[0]
+
+
+def read_credentials(path):
     try:
         with os.fdopen(os.open(Path(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
             info = os.fstat(file.fileno())
@@ -36,7 +40,8 @@ def credentials():
         keys = {key: values[key] for key in SECRET_KEYS}
         if any(not isinstance(value, str) or not value.strip() for value in keys.values()):
             raise ValueError
-        return keys
+        email = values.get("email")
+        return keys, email if isinstance(email, str) and email else None
     except (OSError, ValueError, TypeError, KeyError):
         raise GmailError("Gmail credential file is unavailable, invalid, or not private (mode 0600).") from None
 
@@ -63,9 +68,33 @@ class GmailClient:
             status = f" (HTTP {response.status_code})" if isinstance(error, httpx.HTTPStatusError) else ""
             raise GmailError(f"Gmail request failed{status}.") from None
 
+    def _session(self):
+        return httpx.AsyncClient(transport=self.transport, trust_env=False, timeout=12, follow_redirects=False)
+
+    async def _profile(self, client, token):
+        if not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token):
+            raise GmailError("Invalid Google OAuth response.")
+        result = await self._json(client, "GET", API.removesuffix("/messages") + "/profile",
+                                  headers={"Authorization": "Bearer " + token})
+        email = result.get("emailAddress")
+        if not isinstance(email, str) or not email or len(email) > 320 or not email.isprintable():
+            raise GmailError("Cannot determine the Gmail account.")
+        return email
+
+    async def exchange(self, keys, redirect_uri, code, verifier, scopes):
+        async with self._session() as client:
+            result = await self._json(client, "POST", TOKEN_URL, data={
+                **keys, "code": code, "code_verifier": verifier, "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            })
+            refresh, access, scope = (result.get(key) for key in ("refresh_token", "access_token", "scope"))
+            if (not isinstance(refresh, str) or not re.fullmatch(r"[!-~]{1,4096}", refresh)
+                    or not isinstance(scope, str) or set(scope.split()) != set(scopes)):
+                raise GmailError("Google did not grant both requested Gmail permissions or offline access.")
+            return {**keys, "refresh_token": refresh}, await self._profile(client, access)
+
     async def run(self, keys, operation, **payload):
-        async with httpx.AsyncClient(transport=self.transport, trust_env=False, timeout=12,
-                                     follow_redirects=False) as client:
+        async with self._session() as client:
             token = (await self._json(client, "POST", TOKEN_URL,
                                       data={**keys, "grant_type": "refresh_token"})).get("access_token")
             if not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token):
@@ -76,11 +105,7 @@ class GmailClient:
                 return await self._json(client, "GET", API + suffix, params=params, headers=headers)
 
             if operation == "profile":
-                result = await self._json(client, "GET", API.removesuffix("/messages") + "/profile", headers=headers)
-                email = result.get("emailAddress")
-                if not isinstance(email, str) or not email:
-                    raise GmailError("Cannot determine the sending Gmail account.")
-                return {"email": email}
+                return {"email": await self._profile(client, token)}
             if operation == "search":
                 params = {"q": payload["query"], "maxResults": payload["limit"]}
                 if payload["page_token"]:

@@ -358,3 +358,7 @@ button.technical-gauge:hover:not(:disabled) { background: var(--color-surface); 
 .gmail-review dd { margin: 0; white-space: pre-wrap; }
 .gmail-review-body { white-space: pre-wrap; border-block: 1px solid var(--color-border-subtle); padding: .8rem 0; }
 .gmail-review-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+
+.gmail-settings details { margin-block: var(--space-4); }
+.gmail-settings summary { cursor: pointer; }
+.gmail-settings .setting-field input[type="file"] { max-width: 100%; }

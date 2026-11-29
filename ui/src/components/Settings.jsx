@@ -7,6 +7,7 @@ import { DeviceSettings } from "./DeviceSettings";
 import { VoiceSettings } from "./VoiceSettings";
 import { AudioSettings } from "./AudioSettings";
 import { FileEditorSettings } from "./FileEditorSettings";
+import { GmailSettings } from "./GmailSettings";
 import { QuotaSettings } from "./QuotaSettings";
 import { pluginStatusKey } from "../plugins";
 
@@ -97,7 +98,7 @@ export function Settings({ quota, api, onClose, readOnly = false }) {
       setChangingPlugin(null);
     }
   }
-  const sections = ["general", "conversation", "voice", "audio", ...(localUi ? ["devices"] : []), "capabilities", "advanced", "data"];
+  const sections = ["general", "conversation", "voice", "audio", ...(localUi ? ["devices"] : []), "capabilities", ...(!readOnly && plugins.some(plugin => plugin.name === "gmail" && plugin.running) ? ["gmail"] : []), "advanced", "data"];
   return (
     <section className="settings" aria-label={t("settings")}>
       <header className="settings-header">
@@ -166,6 +167,7 @@ export function Settings({ quota, api, onClose, readOnly = false }) {
                 </div>)}
               </div>
             </section>
+            {section === "gmail" && sections.includes("gmail") && <section id="settings-gmail"><GmailSettings api={api} localUi={localUi} /></section>}
             <section id="settings-advanced" hidden={section !== "advanced"}>
               <label className="setting-field" htmlFor="config">{t("configJson")}</label>
               <textarea id="config" className="config" value={config} disabled={saving}

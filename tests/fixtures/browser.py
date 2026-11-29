@@ -45,6 +45,14 @@ async function request(path, options = {}) {
       ['files', options.body.getAll('files').map(file => file.name)],
     ])) : options.body;
   window.requests.push({ path, body, method: options.method || 'GET' });
+  if (path === 'gmail/settings') {
+    if (options.method === 'POST') {
+      window.gmailSettings.flow = 'pending';
+      return { authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=fixture' };
+    }
+    if (options.method === 'DELETE') Object.assign(window.gmailSettings, { email: null, flow: 'idle' });
+    return structuredClone(window.gmailSettings);
+  }
   if (path.startsWith('gmail/approvals/')) {
     if (options.method === 'POST') return { status: 'sent', message_id: 'fixture' };
     return window.gmailReview;
@@ -88,6 +96,7 @@ async function request(path, options = {}) {
     return { text: 'Bonjour depuis la dictée.' };
   }
   if (path === 'plugins') return { plugins: [{ name: 'hosted_ui', running: true },
+    ...(window.gmailSettings ? [{ name: 'gmail', running: true }] : []),
     { name: 'dictation', running: Boolean(window.dictationEnabled) },
     { name: 'realtime', running: true, binding_available: true, binding_enabled: Boolean(window.voiceEnabled) }] };
   if (path === 'status' && window.holdStatus) await new Promise(resolve => { window.releaseStatus = resolve; });
