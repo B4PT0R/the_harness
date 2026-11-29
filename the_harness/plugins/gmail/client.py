@@ -1,4 +1,4 @@
-"""Small Gmail API client; no account discovery, mutation or implicit send retries."""
+"""Gmail API client with explicit operations and no implicit retries."""
 import asyncio
 import base64
 import json
@@ -28,9 +28,6 @@ def credentials():
     if not path:
         raise GmailError("Gmail is not connected. See docs/gmail.md when ready.")
     return read_credentials(path)[0]
-
-
-MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 
 
 def read_credentials(path, *, capability=False):

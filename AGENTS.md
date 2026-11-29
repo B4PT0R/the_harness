@@ -189,7 +189,7 @@ declaration-time contributions or dynamic composition, including remote/voice po
 
 The enclosing `the_harness_project/` owns the shared development `.venv`.
 Activate it or invoke its Python explicitly; do not create or synchronize a
-per-checkout environment. Install all five editable members together through the
+per-checkout environment. Install all six editable members together through the
 workspace `setup.sh`. Outside that workspace, any compatible interpreter and
 installer can install this package. Runtime compatibility belongs in metadata;
 exact dependency snapshots belong to release preparation, not development.

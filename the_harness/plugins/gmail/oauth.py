@@ -17,10 +17,10 @@ from the_framework.server import endpoint
 from the_framework.server.api.endpoints import HttpError
 
 from ..client_remote.policy import GMAIL_SETTINGS as SETTINGS
-from .client import MODIFY_SCOPE, GmailError, read_credentials
+from .client import GmailError, read_credentials
 
 CALLBACK = "/api/v1/gmail/oauth/callback"
-SCOPES = (MODIFY_SCOPE,)
+SCOPES = ("https://www.googleapis.com/auth/gmail.modify",)
 TTL = 600
 NO_CACHE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
@@ -81,9 +81,12 @@ class GmailOAuth:
             _, email = read_credentials(self.path)
         except GmailError:
             email = None
-        return {"mode": "managed" if self.managed else "settings" if redirect else "unavailable",
-                "redirect_uri": redirect, "email": email if not self.managed else None,
-                "flow": attempt.stage if attempt else "failed" if self.failure else "idle"}
+        return {
+            "mode": "managed" if self.managed else "settings" if redirect else "unavailable",
+            "redirect_uri": redirect,
+            "email": email if not self.managed else None,
+            "flow": attempt.stage if attempt else "failed" if self.failure else "idle",
+        }
 
     @endpoint("get", SETTINGS, context="call")
     def settings(self, call):
@@ -97,10 +100,10 @@ class GmailOAuth:
         if client_id is None and client_secret is None:
             try:
                 keys, email = read_credentials(self.path)
+                if not email:
+                    raise GmailError("No saved Gmail account.")
             except GmailError:
                 raise HttpError(409, "gmail_not_connected", "Import the Google OAuth web client file to connect Gmail.") from None
-            if not email:
-                raise HttpError(409, "gmail_not_connected", "Import the Google OAuth web client file to connect Gmail.")
             client_id, client_secret = keys["client_id"], keys["client_secret"]
         if not all(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,512}", value)
                    for value in (client_id, client_secret)) or not client_id.endswith(".apps.googleusercontent.com"):
@@ -109,9 +112,11 @@ class GmailOAuth:
         if self.attempt and self.attempt.stage == "exchanging":
             raise HttpError(409, "gmail_oauth_in_progress", "Wait for the current connection to finish.")
         self.failure = False
-        attempt = self.attempt = Attempt(secrets.token_urlsafe(32), secrets.token_urlsafe(48),
-                                         {"client_id": client_id, "client_secret": client_secret}, self.clock() + TTL, redirect,
-                                         email=email)
+        attempt = self.attempt = Attempt(
+            state=secrets.token_urlsafe(32), verifier=secrets.token_urlsafe(48),
+            keys={"client_id": client_id, "client_secret": client_secret},
+            expires=self.clock() + TTL, redirect=redirect, email=email,
+        )
         challenge = base64.urlsafe_b64encode(sha256(attempt.verifier.encode()).digest()).decode().rstrip("=")
         url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
             "client_id": client_id, "redirect_uri": redirect, "response_type": "code",

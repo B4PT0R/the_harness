@@ -1038,7 +1038,6 @@ def test_gmail_review_previews_before_human_send(page, width):
     assert card.locator(".gmail-review-body").text_content() == "Bonjour,\n\nVoici le texte exact."
     confirm.evaluate("element => element.click()")
     assert page.evaluate(sent) == []
-    card.screenshot(path=f"/tmp/harness-gmail-preview-{width}.png")
     confirm.click()
     card.get_by_text("Mail envoyé.", exact=True).wait_for()
     assert page.evaluate(sent) == [{"action": "send", "confirmation": "b" * 64}]
@@ -1063,14 +1062,12 @@ def test_gmail_settings_import_and_refresh_on_paired_phone(page):
     assert authorize.get_attribute("href").startswith("https://accounts.google.com/")
     assert "fixture-only" not in section.inner_text()
     assert section.evaluate("el => el.scrollWidth <= el.clientWidth")
-    page.screenshot(path="/tmp/harness-gmail-mobile-settings.png")
     page.evaluate("Object.assign(gmailSettings, { email: 'fixture@example.org', flow: 'idle' }); dispatchEvent(new Event('focus'))")
     section.get_by_text("Compte connecté : fixture@example.org", exact=True).wait_for()
     assert authorize.count() == 0
     renew = section.get_by_role("button", name="Renouveler l’autorisation Gmail")
     assert renew.count() == 1
     assert section.get_by_text("Activer le tri", exact=False).count() == 0
-    section.screenshot(path="/tmp/harness-gmail-renew-mobile.png")
     renew.click()
     assert authorize.get_attribute("href").startswith("https://accounts.google.com/")
     assert not renew.count()
@@ -1096,7 +1093,6 @@ def test_gmail_sort_card_on_mobile(page):
     posts = "requests.filter(r => r.path.startsWith('gmail/approvals/') && r.method === 'POST').map(r => r.body)"
     confirm.evaluate("element => element.click()")
     assert page.evaluate(posts) == []
-    card.screenshot(path="/tmp/harness-gmail-sort-mobile.png")
     confirm.click()
     card.get_by_text("Tri appliqué.", exact=True).wait_for()
     assert page.evaluate(posts) == [{"action": "apply", "confirmation": "b" * 64}]
