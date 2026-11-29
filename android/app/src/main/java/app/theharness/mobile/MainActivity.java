@@ -325,6 +325,5 @@ public final class MainActivity extends Activity {
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         if (web != null) { web.setKeepScreenOn(false); web.stopLoading(); web.destroy(); web = null; }
     }
-    @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override protected void onDestroy() { destroyWeb(); network.shutdownNow(); super.onDestroy(); }
 }
