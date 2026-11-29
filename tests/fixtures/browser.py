@@ -54,7 +54,7 @@ async function request(path, options = {}) {
     return structuredClone(window.gmailSettings);
   }
   if (path.startsWith('gmail/approvals/')) {
-    if (options.method === 'POST') return { status: 'sent', message_id: 'fixture' };
+    if (options.method === 'POST') return body.action === 'apply' ? { status: 'applied' } : { status: 'sent', message_id: 'fixture' };
     return window.gmailReview;
   }
   if (path === 'browser/open' && window.holdBrowserOpen)

@@ -50,14 +50,27 @@ export function GmailSettings({ api, localUi }) {
         setError("gmailInvalidFile");
         return;
       }
-      const result = await api(path, { method: "POST", body: { client_id: web.client_id, client_secret: web.client_secret } });
-      const link = new URL(result.authorization_url);
-      if (link.origin !== "https://accounts.google.com" || link.pathname !== "/o/oauth2/v2/auth") throw new Error();
-      setStatus(value => ({ ...value, flow: "pending" }));
-      setUrl(link.href);
+      await authorize({ client_id: web.client_id, client_secret: web.client_secret });
     } catch {
       setError("gmailRequestError");
     } finally { setBusy(false); }
+  }
+
+  async function authorize(body) {
+    const result = await api(path, { method: "POST", body });
+    const link = new URL(result.authorization_url);
+    if (link.origin !== "https://accounts.google.com" || link.pathname !== "/o/oauth2/v2/auth") throw new Error();
+    setStatus(value => ({ ...value, flow: "pending" }));
+    setUrl(link.href);
+  }
+
+  async function enableSorting(event) {
+    if (!event.nativeEvent.isTrusted || busy) return;
+    setError("");
+    setBusy(true);
+    try { await authorize({ enable_sorting: true }); }
+    catch { setError("gmailRequestError"); }
+    finally { setBusy(false); }
   }
 
   async function disconnect() {
@@ -88,6 +101,8 @@ export function GmailSettings({ api, localUi }) {
           <input type="file" accept=".json,application/json" disabled={busy || status.flow === "exchanging"} onChange={importClient} />
         </label>
       </details>
+      {status.email && <p>{status.modify ? t("gmailSortingEnabled") :
+        <button type="button" disabled={busy || ["pending", "exchanging"].includes(status.flow)} onClick={enableSorting}>{t("gmailEnableSorting")}</button>}</p>}
       {url && <p>{localUi ? <ResourceLink href={url}>{t("gmailAuthorize")}</ResourceLink> :
         <a href={url} target="_self" rel="noreferrer">{t("gmailAuthorize")}</a>}</p>}
       {["pending", "exchanging"].includes(status.flow) && <p className="setting-help">{t("gmailReturn")}</p>}

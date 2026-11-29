@@ -3,7 +3,7 @@ from the_framework.agent import AgentExtension, Artifact, tool
 
 class GmailExtension(AgentExtension):
     name = "gmail"
-    description = "Search and read Gmail, or prepare a message for human confirmation."
+    description = "Search and read Gmail, or prepare sends and mailbox changes for human confirmation."
     instructions_file = "instructions.md"
 
     async def _call(self, method, **payload):
@@ -31,6 +31,17 @@ class GmailExtension(AgentExtension):
         return result, Artifact(kind="gmail_approval", payload={"id": result["id"]})
 
     @tool
+    async def labels(self):
+        """List user-created Gmail labels with IDs and names, without changing them."""
+        return await self._call("labels")
+
+    @tool
+    async def prepare_sort(self, action: str, ids: list[str], label: str = ""):
+        """Prepare a human approval, not a mutation. Actions: create_label (no IDs, label name), label or move (use a user label ID; move also archives), archive, trash. Up to 20 exact message IDs from search. No permanent deletion."""
+        result = await self._call("prepare_sort", action=action, ids=ids, label=label)
+        return result, Artifact(kind="gmail_approval", payload={"id": result["id"]})
+
+    @tool
     async def approval_status(self, id: str):
-        """Check whether a recent Gmail review was approved and sent, cancelled, or is still pending. Cannot change it."""
+        """Check whether a recent Gmail review was approved and applied or sent, cancelled, or is still pending. Cannot change it."""
         return await self._call("approval_status", id=id)

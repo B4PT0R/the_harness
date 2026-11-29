@@ -151,15 +151,16 @@ def test_oauth_settings_store_only_this_installation(tmp_path, monkeypatch, plat
     from hashlib import sha256
     from urllib.parse import parse_qs, urlsplit
 
-    from the_harness.plugins.gmail.oauth import CALLBACK, SCOPES, SETTINGS
+    from the_harness.plugins.gmail.oauth import CALLBACK, MODIFY_SCOPE, SCOPES, SETTINGS
 
     monkeypatch.delenv("THE_HARNESS_GMAIL_CREDENTIALS_FILE", raising=False)
     local, private = "http://127.0.0.1:48887", "https://computer.example.ts.net"
     calls = []
+    account = "fixture@example.org"
     async def exchange(self, keys, redirect, code, verifier, scopes):
-        assert code == "fake-code" and scopes == SCOPES
+        assert code == "fake-code" and scopes in {SCOPES, (MODIFY_SCOPE,)}
         calls.append((redirect, base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")))
-        return {**keys, "refresh_token": "test-refresh"}, "fixture@example.org"
+        return {**keys, "refresh_token": "test-refresh"}, account
     monkeypatch.setattr(GmailClient, "exchange", exchange)
     data = tmp_path / "install-a"
     data.mkdir()
@@ -198,6 +199,15 @@ def test_oauth_settings_store_only_this_installation(tmp_path, monkeypatch, plat
         assert json.loads(stored.read_text()) == {**keys, "refresh_token": "test-refresh", "email": "fixture@example.org"}
         status = client.get(settings, headers=credentials)
         assert status.json()["email"] == "fixture@example.org" and "test-refresh" not in status.text
+        for candidate in ("other@example.org", "fixture@example.org"):
+            account = candidate
+            upgrade = client.post(settings, headers=credentials, json={"enable_sorting": True})
+            assert upgrade.status_code == 200 and "fixture-secret" not in upgrade.text
+            auth = parse_qs(urlsplit(upgrade.json()["authorization_url"]).query)
+            assert auth["scope"] == [MODIFY_SCOPE]
+            result = client.get(callback, params={"state": auth["state"][0], "code": "fake-code"}, follow_redirects=False)
+            assert result.headers["location"].endswith("ok" if candidate == "fixture@example.org" else "failed")
+            assert client.get(settings, headers=credentials).json()["modify"] == (candidate == "fixture@example.org")
         assert client.delete(settings, headers=credentials).json()["email"] is None
         assert not stored.exists()
 
@@ -223,3 +233,65 @@ def test_oauth_token_exchange_checks_permissions_and_google_account():
     scopes[0] = SCOPES[0]
     with pytest.raises(GmailError, match="permissions"):
         exchange()
+
+
+def test_sort_review_is_exact_and_requires_single_human_decision():
+    calls = []
+
+    async def provider(keys, method, **payload):
+        calls.append((method, payload))
+        return {"labels": [{"id": "Label_1", "name": "Cours"}],
+                "profile": {"email": "fixture@example.org"},
+                "metadata": [{"id": "m1", "subject": "Leçon"}]}.get(method, {})
+
+    async def run():
+        supported = False
+        service = GmailService(SimpleNamespace(run=provider), lambda: KEYS, can_modify=lambda: supported)
+        local = SimpleNamespace(principal=Principal(id="local-browser"))
+        args = {"action": "move", "ids": ["m1"], "label": "Label_1"}
+        with pytest.raises(GmailError, match="Enable sorting"):
+            await service.handle("prepare_sort", args)
+        supported = True
+        with pytest.raises(GmailError, match="Duplicate"):
+            await service.handle("prepare_sort", {**args, "ids": ["m1", "m1"]})
+        with pytest.raises(GmailError, match="Invalid sorting"):
+            await service.handle("prepare_sort", {**args, "action": "delete"})
+        draft = (await service.handle("prepare_sort", args))["id"]
+        review = json.loads((await service.review(draft, local)).body)
+        assert review["operation"] == "move" and review["label"] == "Cours"
+        assert review["messages"] == [{"id": "m1", "subject": "Leçon"}]
+        assert [method for method, _ in calls] == ["labels", "profile", "metadata"]
+        with pytest.raises(GmailError, match="Unsupported"):
+            await service.handle("organize", args)
+        code = review["confirmation"]
+        with pytest.raises(HttpError, match="Invalid Gmail approval"):
+            await service.decide(draft, code, "send", local)
+        assert await service.decide(draft, code, "apply", local) == {"status": "applied"}
+        assert calls[-1] == ("organize", args)
+        with pytest.raises(HttpError, match="Review again"):
+            await service.decide(draft, code, "apply", local)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("action,suffix,expected", [
+    ("move", "/messages/batchModify", {"ids": ["m1"], "addLabelIds": ["Label_1"], "removeLabelIds": ["INBOX"]}),
+    ("archive", "/messages/batchModify", {"ids": ["m1"], "addLabelIds": [], "removeLabelIds": ["INBOX"]}),
+    ("label", "/messages/batchModify", {"ids": ["m1"], "addLabelIds": ["Label_1"], "removeLabelIds": []}),
+    ("trash", "/messages/m1/trash", None),
+    ("create_label", "/labels", {"name": "Cours"}),
+])
+def test_sort_wire_requests_never_permanently_delete(action, suffix, expected):
+    requests = []
+
+    def transport(req):
+        if str(req.url) == TOKEN_URL:
+            return httpx.Response(200, json={"access_token": "fake-access"})
+        requests.append((req.method, req.url.path, json.loads(req.content) if req.content else None))
+        return httpx.Response(204)
+
+    client = GmailClient(httpx.MockTransport(transport))
+    assert asyncio.run(client.run(KEYS, "organize", action=action, ids=["m1"],
+                                  label="Cours" if action == "create_label" else "Label_1")) == {"status": "applied"}
+    assert len(requests) == 1 and requests[0][0] == "POST"
+    assert requests[0][1].endswith(suffix) and requests[0][2] == expected

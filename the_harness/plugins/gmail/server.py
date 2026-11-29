@@ -29,7 +29,7 @@ TTL = 15 * 60
 @dataclass
 class Review:
     preview: dict
-    raw: str
+    raw: str | dict
     configuration: bytes
     expires: float
     state: str = "pending"
@@ -65,11 +65,12 @@ def mail(to, subject, body, sender):
 
 
 class GmailService:
-    def __init__(self, client=None, load_credentials=credentials, clock=time.monotonic, oauth=None):
+    def __init__(self, client=None, load_credentials=credentials, clock=time.monotonic, oauth=None, can_modify=lambda: False):
         self.client = client if client is not None else GmailClient()
         self.load_credentials = load_credentials
         self.clock = clock
         self.oauth = oauth
+        self.can_modify = can_modify
         self.reviews = {}
         self._review_key = secrets.token_bytes(32)
 
@@ -88,7 +89,7 @@ class GmailService:
             raise GmailError(text) from None
 
     async def handle(self, method, payload):
-        if method not in {"status", "search", "read", "prepare", "approval_status"}:
+        if method not in {"status", "search", "read", "prepare", "approval_status", "labels", "prepare_sort"}:
             raise GmailError("Unsupported Gmail tool operation.")
         if method == "status":
             try:
@@ -105,19 +106,57 @@ class GmailService:
         if method == "prepare":
             sender = (await self._run(keys, "profile"))["email"]
             preview, raw = mail(payload.get("to"), payload.get("subject"), payload.get("body"), sender)
-            now = self.clock()
-            self.reviews = {id: draft for id, draft in self.reviews.items() if draft.expires > now}
-            if len(self.reviews) >= 32:
-                raise GmailError("Too many recent approvals. Try again after they expire.")
-            id = secrets.token_hex(16)
-            self.reviews[id] = Review(preview, raw, fingerprint(keys), now + TTL)
-            return {"id": id, "status": "awaiting_human_approval", "expires_in_seconds": TTL}
+            return self._queue(keys, preview, raw)
+        if method == "labels":
+            return await self._run(keys, "labels")
+        if method == "prepare_sort":
+            return await self._prepare_sort(keys, payload)
         if method == "read":
             return await self._run(keys, method, message_id=message_id(payload.get("message_id")))
         q, n, page = (payload.get(k) for k in ("query", "limit", "page_token"))
         if not isinstance(q, str) or len(q) > 2000 or type(n) is not int or not 1 <= n <= 20 or not isinstance(page, str) or len(page) > 2048:
             raise GmailError("Invalid Gmail search (limit 1–20).")
         return await self._run(keys, method, query=q, limit=n, page_token=page)
+
+    def _queue(self, keys, preview, raw):
+        now = self.clock()
+        self.reviews = {id: draft for id, draft in self.reviews.items() if draft.expires > now}
+        if len(self.reviews) >= 32:
+            raise GmailError("Too many recent approvals. Try again after they expire.")
+        id = secrets.token_hex(16)
+        self.reviews[id] = Review(preview, raw, fingerprint(keys), now + TTL)
+        return {"id": id, "status": "awaiting_human_approval", "expires_in_seconds": TTL}
+
+    async def _prepare_sort(self, keys, payload):
+        if not self.can_modify():
+            raise GmailError("Enable sorting in Gmail settings and approve the new Google permission first.")
+        action, ids, label = (payload.get(k) for k in ("action", "ids", "label"))
+        if action not in ("create_label", "label", "move", "archive", "trash"):
+            raise GmailError("Invalid sorting action.")
+        if not isinstance(ids, list) or (bool(ids) == (action == "create_label")) or len(ids) > 20:
+            raise GmailError("Provide 1–20 message IDs, or none when creating a label.")
+        ids = [message_id(id) for id in ids]
+        if len(set(ids)) != len(ids):
+            raise GmailError("Duplicate message IDs.")
+        if not isinstance(label, str) or (label and not label.isprintable()) or len(label) > 225:
+            raise GmailError("Invalid label.")
+        name = ""
+        if action in {"label", "move"}:
+            labels = await self._run(keys, "labels")
+            name = next((entry["name"] for entry in labels if entry["id"] == label), "")
+            if not name:
+                raise GmailError("Choose an existing user label ID from the labels tool.")
+        elif action == "create_label":
+            label = name = label.strip()
+            if not name:
+                raise GmailError("Provide the new label name.")
+        elif label:
+            raise GmailError("This action does not take a label.")
+        sender = (await self._run(keys, "profile"))["email"]
+        messages = await self._run(keys, "metadata", ids=ids) if ids else []
+        return self._queue(keys, {"kind": "sort", "from": sender, "operation": action,
+                                  "label": name, "messages": messages},
+                           {"action": action, "ids": ids, "label": label})
 
     def _review(self, id, call):
         principal = call.principal
@@ -143,14 +182,15 @@ class GmailService:
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @endpoint("post", ROUTE, request={"type": "object", "properties": {"id": DRAFT_ID,
-              "confirmation": CONFIRMATION, "action": {"enum": ["send", "cancel"]}},
+              "confirmation": CONFIRMATION, "action": {"enum": ["send", "apply", "cancel"]}},
               "required": ["id", "confirmation", "action"], "additionalProperties": False},
               response=RESPONSE, context="call")
     async def decide(self, id, confirmation, action, call):
         draft = self._review(id, call)
         if draft.state != "pending" or not secrets.compare_digest(confirmation, self._challenge(id, call)):
             raise HttpError(409, "gmail_approval_invalid", "Review again before deciding, or check whether it was already processed.")
-        if action not in {"send", "cancel"}:
+        sorting = draft.preview.get("kind") == "sort"
+        if action not in {"cancel", "apply" if sorting else "send"}:
             raise HttpError(422, "gmail_invalid_action", "Invalid Gmail approval action.")
         if action == "cancel":
             draft.state, draft.raw = "cancelled", ""
@@ -161,17 +201,22 @@ class GmailService:
             raise HttpError(409, "gmail_not_connected", str(error)) from None
         if fingerprint(keys) != draft.configuration:
             raise HttpError(409, "gmail_account_changed", "The Gmail configuration changed. Prepare a new review.")
+        if sorting and not self.can_modify():
+            raise HttpError(409, "gmail_sort_disabled", "Sorting is no longer authorized.")
         # No await before consuming the capability: parallel clicks cannot send twice.
         raw = draft.raw
-        draft.state, draft.raw = "sending", ""
+        draft.state, draft.raw = "applying" if sorting else "sending", ""
         try:
-            receipt = await self._run(keys, "send", raw=raw)
+            receipt = await self._run(keys, "organize", **raw) if sorting else await self._run(keys, "send", raw=raw)
         except GmailError as error:
             draft.state = "uncertain"
-            raise HttpError(502, "gmail_send_failed", str(error)) from None
+            raise HttpError(502, "gmail_sort_failed" if sorting else "gmail_send_failed", str(error)) from None
         finally:
-            if draft.state == "sending":
+            if draft.state in {"sending", "applying"}:
                 draft.state = "uncertain"
+        if sorting:
+            draft.state = "applied"
+            return {"status": draft.state}
         draft.state, draft.message_id = "sent", receipt["id"]
         return {"status": "sent", "message_id": draft.message_id}
 
@@ -191,6 +236,7 @@ def build_service(context, runtime, client_remote=None):
     def load():
         return credentials() if oauth.managed else read_credentials(oauth.path)[0]
 
-    service = GmailService(client, load_credentials=load, oauth=oauth)
+    service = GmailService(client, load_credentials=load, oauth=oauth,
+                           can_modify=lambda: not oauth.managed and read_credentials(oauth.path, capability=True))
     runtime.bridge.register("gmail", service.handle)
     return service

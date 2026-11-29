@@ -1070,3 +1070,25 @@ def test_gmail_settings_import_and_refresh_on_paired_phone(page):
     section.get_by_role("button", name="Déconnecter Gmail", exact=True).click()
     section.get_by_role("button", name="Confirmer la déconnexion", exact=True).click()
     section.get_by_text("Aucun compte connecté.", exact=True).wait_for()
+
+
+def test_gmail_sort_card_on_mobile(page):
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.evaluate("review => { window.gmailReview = review; }", {
+        "kind": "sort", "from": "fixture@example.com", "operation": "move", "label": "Cours",
+        "messages": [{"id": "m1", "subject": "Correction", "from": "student@example.com"}],
+        "status": "pending", "confirmation": "b" * 64,
+    })
+    page.evaluate("item => window.publishArtifact(item)", {
+        "type": "artifact", "id": "gmail-sort", "kind": "gmail_approval", "payload": {"id": "a" * 32}})
+    card = page.locator(".gmail-review")
+    confirm = card.get_by_role("button", name="Confirmer le tri")
+    confirm.wait_for()
+    assert all(value in card.inner_text() for value in ["Cours", "Correction", "m1", "boîte de réception"])
+    posts = "requests.filter(r => r.path.startsWith('gmail/approvals/') && r.method === 'POST').map(r => r.body)"
+    confirm.evaluate("element => element.click()")
+    assert page.evaluate(posts) == []
+    card.screenshot(path="/tmp/harness-gmail-sort-mobile.png")
+    confirm.click()
+    card.get_by_text("Tri appliqué.", exact=True).wait_for()
+    assert page.evaluate(posts) == [{"action": "apply", "confirmation": "b" * 64}]

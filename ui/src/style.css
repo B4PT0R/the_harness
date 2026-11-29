@@ -362,3 +362,5 @@ button.technical-gauge:hover:not(:disabled) { background: var(--color-surface); 
 .gmail-settings details { margin-block: var(--space-4); }
 .gmail-settings summary { cursor: pointer; }
 .gmail-settings .setting-field input[type="file"] { max-width: 100%; }
+.gmail-review-list { max-height: 16rem; overflow: auto; padding-inline-start: 1.5rem; }
+.gmail-review-list li + li { margin-top: .55rem; }

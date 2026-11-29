@@ -30,7 +30,10 @@ def credentials():
     return read_credentials(path)[0]
 
 
-def read_credentials(path):
+MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
+
+
+def read_credentials(path, *, capability=False):
     try:
         with os.fdopen(os.open(Path(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
             info = os.fstat(file.fileno())
@@ -41,6 +44,8 @@ def read_credentials(path):
         if any(not isinstance(value, str) or not value.strip() for value in keys.values()):
             raise ValueError
         email = values.get("email")
+        if capability:
+            return values.get("modify") is True
         return keys, email if isinstance(email, str) and email else None
     except (OSError, ValueError, TypeError, KeyError):
         raise GmailError("Gmail credential file is unavailable, invalid, or not private (mode 0600).") from None
@@ -90,7 +95,7 @@ class GmailClient:
             refresh, access, scope = (result.get(key) for key in ("refresh_token", "access_token", "scope"))
             if (not isinstance(refresh, str) or not re.fullmatch(r"[!-~]{1,4096}", refresh)
                     or not isinstance(scope, str) or set(scope.split()) != set(scopes)):
-                raise GmailError("Google did not grant both requested Gmail permissions or offline access.")
+                raise GmailError("Google did not grant the requested Gmail permissions or offline access.")
             return {**keys, "refresh_token": refresh}, await self._profile(client, access)
 
     async def run(self, keys, operation, **payload):
@@ -101,11 +106,49 @@ class GmailClient:
                 raise GmailError("Invalid Google OAuth response.")
             headers = {"Authorization": "Bearer " + token}
 
+            async def post(path, body=None):
+                response = await client.post(path, json=body, headers=headers)
+                response.raise_for_status()
+                return response
+
             async def get(suffix="", **params):
                 return await self._json(client, "GET", API + suffix, params=params, headers=headers)
 
             if operation == "profile":
                 return {"email": await self._profile(client, token)}
+            if operation == "labels":
+                result = await self._json(client, "GET", API.removesuffix("/messages") + "/labels", headers=headers)
+                return [{"id": item["id"], "name": item["name"]} for item in result.get("labels", [])
+                        if item.get("type") == "user"]
+            if operation == "metadata":
+                async def entry(id):
+                    value = await get("/" + message_id(id), format="metadata", metadataHeaders=sorted(METADATA))
+                    return {"id": id, **{item["name"].lower(): item["value"][:500]
+                            for item in value.get("payload", {}).get("headers", [])
+                            if item["name"].lower() in METADATA}}
+                try:
+                    async with asyncio.TaskGroup() as group:
+                        tasks = [group.create_task(entry(id)) for id in payload["ids"]]
+                except* GmailError as errors:
+                    raise GmailError(str(errors.exceptions[0])) from None
+                return [task.result() for task in tasks]
+            if operation == "organize":
+                action, ids, label = payload["action"], payload["ids"], payload["label"]
+                try:
+                    if action == "create_label":
+                        await post(API.removesuffix("/messages") + "/labels", {"name": label})
+                    elif action == "trash":
+                        for id in ids:
+                            await post(API + "/" + message_id(id) + "/trash")
+                    elif action in {"label", "move", "archive"}:
+                        await post(API + "/batchModify", {"ids": ids,
+                            "addLabelIds": [label] if action != "archive" else [],
+                            "removeLabelIds": ["INBOX"] if action != "label" else []})
+                    else:
+                        raise GmailError("Unsupported mailbox change.")
+                except httpx.HTTPError:
+                    raise GmailError("Mailbox change not fully confirmed. Check Gmail before retrying.") from None
+                return {"status": "applied"}
             if operation == "search":
                 params = {"q": payload["query"], "maxResults": payload["limit"]}
                 if payload["page_token"]:

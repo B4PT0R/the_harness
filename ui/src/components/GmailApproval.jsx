@@ -38,23 +38,33 @@ export function GmailApproval({ payload }) {
     }
   }
 
-  return <section className="gmail-review" aria-label={t("gmailReview")}>
-    <strong>{t("gmailReview")}</strong>
+  const sorting = review?.kind === "sort";
+  const title = t(sorting ? "gmailSortReview" : "gmailReview");
+  return <section className="gmail-review" aria-label={title}>
+    <strong>{title}</strong>
     {!path && <p>{t("gmailUnavailable")}</p>}
     {path && !review && !error && <p role="status">{t("gmailLoading")}</p>}
     {review && <>
       <dl>
         <dt>{t("gmailFrom")}</dt><dd dir="auto">{review.from}</dd>
+        {sorting ? <>
+          <dt>{t("gmailOperation")}</dt><dd>{t(`gmailSort_${review.operation}`)}</dd>
+          {review.label && <><dt>{t("gmailLabel")}</dt><dd dir="auto">{review.label}</dd></>}
+        </> : <>
         <dt>{t("gmailTo")}</dt><dd dir="auto">{review.to.join(", ")}</dd>
         <dt>{t("gmailSubject")}</dt><dd dir="auto">{review.subject}</dd>
+        </>}
       </dl>
-      <div className="gmail-review-body" dir="auto">{review.body}</div>
+      {sorting ? (review.messages.length > 0 && <ol className="gmail-review-list">{review.messages.map(message =>
+        <li key={message.id}><strong dir="auto">{message.subject || t("gmailNoSubject")}</strong><br />
+          <small dir="auto">{[message.from, message.date, message.id].filter(Boolean).join(" · ")}</small></li>)}</ol>) :
+        <div className="gmail-review-body" dir="auto">{review.body}</div>}
       {review.confirmation && <div className="gmail-review-actions">
-        <button type="button" className="button primary" disabled={busy} onClick={(event) => decide(event, "send")}>{t("gmailSend")}</button>
-        <button type="button" className="button" disabled={busy} onClick={(event) => decide(event, "cancel")}>{t("gmailCancel")}</button>
+        <button type="button" className="button primary" disabled={busy} onClick={(event) => decide(event, sorting ? "apply" : "send")}>{t(sorting ? "gmailApply" : "gmailSend")}</button>
+        <button type="button" className="button" disabled={busy} onClick={(event) => decide(event, "cancel")}>{t(sorting ? "cancel" : "gmailCancel")}</button>
       </div>}
-      {busy && <p role="status">{t("gmailSending")}</p>}
-      {!busy && !error && review.status !== "pending" && <p role="status">{t(`gmail_${review.status}`)}</p>}
+      {busy && <p role="status">{t(sorting ? "gmailApplying" : "gmailSending")}</p>}
+      {!busy && !error && review.status !== "pending" && <p role="status">{t(sorting && review.status !== "applied" ? `gmailSort_${review.status}` : `gmail_${review.status}`)}</p>}
     </>}
     {error && <p role="alert">{error}</p>}
   </section>;
