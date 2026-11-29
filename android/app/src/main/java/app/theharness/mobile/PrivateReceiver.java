@@ -91,7 +91,7 @@ public final class PrivateReceiver extends Service {
     private Notification notification() {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, PrivateReceiver.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_harness)
+        return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_harness_notification)
             .setContentTitle("Réception privée Harness").setContentText(state).setContentIntent(open)
             .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(new Notification.Action.Builder(null, "Arrêter", stop).build()).build();

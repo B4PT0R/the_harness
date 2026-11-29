@@ -141,7 +141,7 @@ final class NativeAlerts {
         boolean alarm = "alarm".equals(item.optString("kind"));
         String id = item.optString("id");
         Notification.Builder builder = new Notification.Builder(context, alarm ? ALARMS : MESSAGES)
-            .setSmallIcon(R.drawable.ic_harness).setContentTitle(item.optString("title"))
+            .setSmallIcon(R.drawable.ic_harness_notification).setContentTitle(item.optString("title"))
             .setContentText(item.optString("body")).setStyle(new Notification.BigTextStyle().bigText(item.optString("body")))
             .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(id)).setAutoCancel(!alarm)
             .setOnlyAlertOnce(true).setOngoing(ringing)
@@ -245,7 +245,7 @@ final class NativeAlerts {
         }
         if (hasMessage && !foreground && notifications().areNotificationsEnabled()) {
             notifications().notify("conversation", 0, new Notification.Builder(context, MESSAGES)
-                .setSmallIcon(R.drawable.ic_harness).setContentTitle("The Harness")
+                .setSmallIcon(R.drawable.ic_harness_notification).setContentTitle("The Harness")
                 .setContentText("reset".equals(status) ? "Connexion reprise ; vérifier les messages récents." : "De nouveaux messages sont disponibles.")
                 .setOnlyAlertOnce(true).setContentIntent(open("conversation")).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build());
         }
