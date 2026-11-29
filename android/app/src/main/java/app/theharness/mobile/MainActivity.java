@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
@@ -26,6 +27,9 @@ import androidx.webkit.WebViewFeature;
 import androidx.webkit.WebMessageCompat;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -166,14 +170,24 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("SetJavaScriptEnabled")
     private void openConversation() {
         destroyWeb();
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        Button menu = new Button(this); menu.setText("The Harness  ·  Connexion privée  ·  ⋮");
+        FrameLayout root = new FrameLayout(this);
+        web = new WebView(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        ImageButton menu = new ImageButton(this);
+        menu.setContentDescription(getString(R.string.native_menu));
+        menu.setImageResource(R.drawable.native_menu_tab);
+        menu.setScaleType(ImageView.ScaleType.FIT_START);
+        menu.setBackgroundColor(Color.TRANSPARENT);
+        menu.setPadding(0, 0, 0, 0);
         menu.setOnClickListener(view -> new AlertDialog.Builder(this).setItems(new String[]{"Actualiser", "Alertes locales et alarmes", "Réception privée", "Diagnostic local", "Se déconnecter de ce téléphone"}, (dialog, item) -> {
             if (item == 0) { web.reload(); NativeAlerts.get(this).requestSync(); }
             else if (item == 1) alertSettings(); else if (item == 2) receiverSettings();
             else if (item == 3) diagnostics(); else confirmDisconnect();
-        }).show()); root.addView(menu);
-        web = new WebView(this); root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1)); setContentView(root);
+        }).show());
+        float density = getResources().getDisplayMetrics().density;
+        root.addView(menu, new FrameLayout.LayoutParams(Math.round(56 * density), Math.round(48 * density),
+            Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        setContentView(root);
         WebSettings settings = web.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); settings.setMediaPlaybackRequiresUserGesture(false);
