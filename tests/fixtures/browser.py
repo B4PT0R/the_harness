@@ -45,6 +45,10 @@ async function request(path, options = {}) {
       ['files', options.body.getAll('files').map(file => file.name)],
     ])) : options.body;
   window.requests.push({ path, body, method: options.method || 'GET' });
+  if (path.startsWith('gmail/approvals/')) {
+    if (options.method === 'POST') return { status: 'sent', message_id: 'fixture' };
+    return window.gmailReview;
+  }
   if (path === 'browser/open' && window.holdBrowserOpen)
     await new Promise(resolve => { window.releaseBrowserOpen = resolve; });
   if (path.startsWith('agent/') && window.holdSend)

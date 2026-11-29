@@ -1,6 +1,7 @@
 import React, { Component, useEffect, useRef, useState } from "react";
 import { useLocale } from "../i18n";
 import { Icon, IconButton } from "./Icons";
+import { GmailApproval } from "./GmailApproval";
 import { MarkdownArtifact, CodeArtifact, TableArtifact, ChartArtifact, TimelineArtifact } from "./DataArtifacts";
 
 // Explicit presentation is data, never an instruction to execute supplied HTML.
@@ -121,7 +122,7 @@ class RenderBoundary extends Component {
 
 const builtins = {
   image: ImageArtifact, audio: AudioArtifact, file: FileArtifact,
-  markdown: MarkdownArtifact, code: CodeArtifact, table: TableArtifact,
+  gmail_approval: GmailApproval, markdown: MarkdownArtifact, code: CodeArtifact, table: TableArtifact,
   chart: ChartArtifact, timeline: TimelineArtifact,
 };
 

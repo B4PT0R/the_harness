@@ -1,0 +1,11 @@
+# Gmail (optional)
+
+The Gmail plugin is inert until configured. It provides paginated search (`in:inbox is:unread`, `from:person@example.com after:2026/11/01`, `subject:facture "référence"`), reading by message ID without marking it read, and plain-text outbound email. Gmail interprets date-only bounds in Pacific time; use Unix seconds for exact local time boundaries. Spam and Trash are excluded by default. Reading returns text (extracted for HTML-only messages) and attachment names, not attachment contents or rendered HTML. Snippets and quoted mail may appear in conversation history.
+
+`prepare_send` creates a 15-minute, in-memory review. The authenticated chat displays the sending account, exact recipients, subject and text. Only the review HTTP endpoint accepts a send decision; no send operation is registered on the agent bridge. A decision is single-use; concurrent requests cannot dispatch a duplicate. The user clicks **Confirmer l’envoi** or **Annuler le brouillon**. If the result is uncertain (e.g. the connection dropped after submission), verify Sent before making another draft. A server restart expires all reviews. The token for a review is bound to an authenticated client principal; this is an application-level approval gate, not a sandbox against trusted local operators with shell access.
+
+## Connect later
+
+Enable the Gmail API for a Google OAuth client and authorize `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/gmail.send`. Obtain an offline refresh token as the mailbox owner. No full-mailbox write scope or Gmail password is needed. This plugin does not initiate the consent flow or collect secrets in chat.
+
+Point `THE_HARNESS_GMAIL_CREDENTIALS_FILE` in the **server process** environment to a private regular file accessible in its execution environment (mode `0600`, not a symlink). The JSON fields are `client_id`, `client_secret`, and `refresh_token`. Keep it outside the repository, served bucket and conversation data; provision it separately and never paste it in chat. No secret or access token is returned to the agent. Unset the variable or revoke authorization to disconnect. Setup and live verification remain separate from implementation and mocked tests.

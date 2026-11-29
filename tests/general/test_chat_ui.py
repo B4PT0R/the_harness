@@ -1018,3 +1018,28 @@ def test_data_artifacts_controls_exports_safety_and_replay(page, width):
     fallback.locator('summary').click()
     assert 'null' in fallback.locator('pre').inner_text()
     page.get_by_role('textbox', name='Message', exact=True).fill('Toujours utilisable')
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_gmail_review_previews_before_human_send(page, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    page.evaluate("review => { window.gmailReview = review; }", {
+        "from": "baptiste@example.com", "to": ["dest@example.com"],
+        "subject": "Un petit bonjour", "body": "Bonjour,\n\nVoici le texte exact.",
+        "status": "pending", "confirmation": "b" * 64,
+    })
+    sent = "requests.filter(r => r.path.startsWith('gmail/approvals/') && r.method === 'POST').map(r => r.body)"
+    page.evaluate("item => window.publishArtifact(item)", {"type": "artifact", "id": "gmail-test",
+        "kind": "gmail_approval", "payload": {"id": "a" * 32}})
+    card = page.locator(".gmail-review")
+    confirm = card.get_by_role("button", name="Confirmer l’envoi")
+    confirm.wait_for()
+    assert "dest@example.com" in card.inner_text() and "Un petit bonjour" in card.inner_text()
+    assert card.locator(".gmail-review-body").text_content() == "Bonjour,\n\nVoici le texte exact."
+    confirm.evaluate("element => element.click()")
+    assert page.evaluate(sent) == []
+    card.screenshot(path=f"/tmp/harness-gmail-preview-{width}.png")
+    confirm.click()
+    card.get_by_text("Mail envoyé.", exact=True).wait_for()
+    assert page.evaluate(sent) == [{"action": "send", "confirmation": "b" * 64}]
+    assert confirm.count() == 0

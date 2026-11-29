@@ -126,6 +126,8 @@ def mobile_api_allowed(method, path):
         return False
     if shared_settings_allowed(method, path):
         return True
+    if method in {"GET", "POST"} and path.rpartition("/")[0] == "/api/v1/gmail/approvals":
+        return True
     if method == "GET":
         return path in {"/remote/v1/alerts", "/remote/v1/notifications", "/remote/v1/notifications/wait", "/ui", "/ui/", "/api/v1/quota", "/api/v1/session", "/api/v1/status", "/api/v1/plugins"} or path.startswith(("/ui/assets/", "/api/v1/bucket/")) or path == "/ui/assistant.svg"
     if method == "POST":

@@ -352,3 +352,9 @@ button.technical-gauge:hover:not(:disabled) { background: var(--color-surface); 
   .artifact { padding: var(--space-3); }
   .artifact-timeline-list li { grid-template-columns: 1fr; gap: var(--space-1); }
 }
+
+.gmail-review { min-width: 0; overflow-wrap: anywhere; }
+.gmail-review dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .8rem; }
+.gmail-review dd { margin: 0; white-space: pre-wrap; }
+.gmail-review-body { white-space: pre-wrap; border-block: 1px solid var(--color-border-subtle); padding: .8rem 0; }
+.gmail-review-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }

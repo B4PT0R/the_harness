@@ -19,6 +19,7 @@ from .plugins.browser import PLUGIN as CHROMIUM
 from .plugins.artifacts import PLUGIN as ARTIFACTS
 from .plugins.client_remote import PLUGIN as CLIENT_REMOTE
 from .plugins.desktop_notifications import PLUGIN as DESKTOP_NOTIFICATIONS
+from .plugins.gmail import PLUGIN as GMAIL
 from .plugins.hosted_ui import PLUGIN as HOSTED_UI
 from .plugins.local_files import PLUGIN as LOCAL_FILES
 from .plugins.images import PLUGIN as IMAGES
@@ -53,6 +54,7 @@ application = Application(
         LOCAL_FILES,
         CLIENT_REMOTE,
         HOSTED_UI,
+        GMAIL,
         ARTIFACTS,
         IMAGES,
         DOCUMENTS,
