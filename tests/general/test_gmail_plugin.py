@@ -151,14 +151,14 @@ def test_oauth_settings_store_only_this_installation(tmp_path, monkeypatch, plat
     from hashlib import sha256
     from urllib.parse import parse_qs, urlsplit
 
-    from the_harness.plugins.gmail.oauth import CALLBACK, MODIFY_SCOPE, SCOPES, SETTINGS
+    from the_harness.plugins.gmail.oauth import CALLBACK, SCOPES, SETTINGS
 
     monkeypatch.delenv("THE_HARNESS_GMAIL_CREDENTIALS_FILE", raising=False)
     local, private = "http://127.0.0.1:48887", "https://computer.example.ts.net"
     calls = []
     account = "fixture@example.org"
     async def exchange(self, keys, redirect, code, verifier, scopes):
-        assert code == "fake-code" and scopes in {SCOPES, (MODIFY_SCOPE,)}
+        assert code == "fake-code" and scopes == SCOPES
         calls.append((redirect, base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")))
         return {**keys, "refresh_token": "test-refresh"}, account
     monkeypatch.setattr(GmailClient, "exchange", exchange)
@@ -182,6 +182,7 @@ def test_oauth_settings_store_only_this_installation(tmp_path, monkeypatch, plat
         keys = {"client_id": "test.apps.googleusercontent.com", "client_secret": "fixture-secret"}
         invalid = client.post(settings, headers=credentials, json={**keys, "client_secret": "bad secret"})
         assert invalid.status_code == 422 and "bad secret" not in invalid.text
+        assert client.post(settings, headers=credentials, json={}).status_code == 409
         result = client.post(settings, headers=credentials, json=keys)
         assert result.status_code == 200 and "fixture-secret" not in result.text
         auth = parse_qs(urlsplit(result.json()["authorization_url"]).query)
@@ -196,18 +197,22 @@ def test_oauth_settings_store_only_this_installation(tmp_path, monkeypatch, plat
         assert client.get(callback, params=params, follow_redirects=False).headers["location"].endswith("failed")
         assert calls == [(callback, auth["code_challenge"][0])]
         assert stored.stat().st_mode & 0o777 == 0o600
-        assert json.loads(stored.read_text()) == {**keys, "refresh_token": "test-refresh", "email": "fixture@example.org"}
+        legacy = {**keys, "refresh_token": "test-refresh", "email": "fixture@example.org"}
+        assert json.loads(stored.read_text()) == {**legacy, "modify": True}
         status = client.get(settings, headers=credentials)
         assert status.json()["email"] == "fixture@example.org" and "test-refresh" not in status.text
+        # A connection made before sorting can renew without importing the client again.
+        stored.write_text(json.dumps(legacy))
         for candidate in ("other@example.org", "fixture@example.org"):
             account = candidate
-            upgrade = client.post(settings, headers=credentials, json={"enable_sorting": True})
-            assert upgrade.status_code == 200 and "fixture-secret" not in upgrade.text
-            auth = parse_qs(urlsplit(upgrade.json()["authorization_url"]).query)
-            assert auth["scope"] == [MODIFY_SCOPE]
-            result = client.get(callback, params={"state": auth["state"][0], "code": "fake-code"}, follow_redirects=False)
-            assert result.headers["location"].endswith("ok" if candidate == "fixture@example.org" else "failed")
-            assert client.get(settings, headers=credentials).json()["modify"] == (candidate == "fixture@example.org")
+            renewal = client.post(settings, headers=credentials, json={})
+            assert renewal.status_code == 200 and "fixture-secret" not in renewal.text
+            renewed_auth = parse_qs(urlsplit(renewal.json()["authorization_url"]).query)
+            assert renewed_auth["scope"] == auth["scope"]
+            result = client.get(callback, params={"state": renewed_auth["state"][0], "code": "fake-code"}, follow_redirects=False)
+            correct_account = candidate == "fixture@example.org"
+            assert result.headers["location"].endswith("ok" if correct_account else "failed")
+            assert json.loads(stored.read_text()) == ({**legacy, "modify": True} if correct_account else legacy)
         assert client.delete(settings, headers=credentials).json()["email"] is None
         assert not stored.exists()
 
@@ -230,7 +235,7 @@ def test_oauth_token_exchange_checks_permissions_and_google_account():
     def exchange():
         return asyncio.run(client.exchange(keys, "https://test.example/callback", "fake-code", "fake-verifier", SCOPES))
     assert exchange() == ({**keys, "refresh_token": "fake-refresh"}, "fixture@example.org")
-    scopes[0] = SCOPES[0]
+    scopes[0] = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send"
     with pytest.raises(GmailError, match="permissions"):
         exchange()
 
@@ -249,7 +254,7 @@ def test_sort_review_is_exact_and_requires_single_human_decision():
         service = GmailService(SimpleNamespace(run=provider), lambda: KEYS, can_modify=lambda: supported)
         local = SimpleNamespace(principal=Principal(id="local-browser"))
         args = {"action": "move", "ids": ["m1"], "label": "Label_1"}
-        with pytest.raises(GmailError, match="Enable sorting"):
+        with pytest.raises(GmailError, match="Authorize Gmail again"):
             await service.handle("prepare_sort", args)
         supported = True
         with pytest.raises(GmailError, match="Duplicate"):

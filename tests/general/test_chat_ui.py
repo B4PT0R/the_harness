@@ -1067,6 +1067,14 @@ def test_gmail_settings_import_and_refresh_on_paired_phone(page):
     page.evaluate("Object.assign(gmailSettings, { email: 'fixture@example.org', flow: 'idle' }); dispatchEvent(new Event('focus'))")
     section.get_by_text("Compte connecté : fixture@example.org", exact=True).wait_for()
     assert authorize.count() == 0
+    renew = section.get_by_role("button", name="Renouveler l’autorisation Gmail")
+    assert renew.count() == 1
+    assert section.get_by_text("Activer le tri", exact=False).count() == 0
+    section.screenshot(path="/tmp/harness-gmail-renew-mobile.png")
+    renew.click()
+    assert authorize.get_attribute("href").startswith("https://accounts.google.com/")
+    assert not renew.count()
+    assert page.evaluate("requests.filter(r => r.path === 'gmail/settings' && r.method === 'POST').at(-1).body") == {}
     section.get_by_role("button", name="Déconnecter Gmail", exact=True).click()
     section.get_by_role("button", name="Confirmer la déconnexion", exact=True).click()
     section.get_by_text("Aucun compte connecté.", exact=True).wait_for()

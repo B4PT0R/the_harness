@@ -129,7 +129,7 @@ class GmailService:
 
     async def _prepare_sort(self, keys, payload):
         if not self.can_modify():
-            raise GmailError("Enable sorting in Gmail settings and approve the new Google permission first.")
+            raise GmailError("Authorize Gmail again in Settings before sorting.")
         action, ids, label = (payload.get(k) for k in ("action", "ids", "label"))
         if action not in ("create_label", "label", "move", "archive", "trash"):
             raise GmailError("Invalid sorting action.")

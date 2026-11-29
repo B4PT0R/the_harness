@@ -20,7 +20,7 @@ from ..client_remote.policy import GMAIL_SETTINGS as SETTINGS
 from .client import MODIFY_SCOPE, GmailError, read_credentials
 
 CALLBACK = "/api/v1/gmail/oauth/callback"
-SCOPES = tuple(f"https://www.googleapis.com/auth/gmail.{name}" for name in ("readonly", "send"))
+SCOPES = (MODIFY_SCOPE,)
 TTL = 600
 NO_CACHE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
@@ -37,7 +37,6 @@ class Attempt:
     expires: float
     redirect: str
     stage: str = "pending"
-    modify: bool = False
     email: str | None = None
 
 
@@ -82,33 +81,26 @@ class GmailOAuth:
             _, email = read_credentials(self.path)
         except GmailError:
             email = None
-        result = {"mode": "managed" if self.managed else "settings" if redirect else "unavailable",
+        return {"mode": "managed" if self.managed else "settings" if redirect else "unavailable",
                 "redirect_uri": redirect, "email": email if not self.managed else None,
                 "flow": attempt.stage if attempt else "failed" if self.failure else "idle"}
-
-        if email and not self.managed:
-            try:
-                result["modify"] = read_credentials(self.path, capability=True)
-            except GmailError:
-                result["modify"] = False
-        return result
 
     @endpoint("get", SETTINGS, context="call")
     def settings(self, call):
         return JSONResponse(self._status(self._redirect(call)), headers=NO_CACHE)
 
     @endpoint("post", SETTINGS, context="call",
-              request=fields(client_id={}, client_secret={}, enable_sorting={"type": "boolean"}))
-    def connect(self, call, client_id=None, client_secret=None, enable_sorting=False):
+              request=fields(client_id={}, client_secret={}))
+    def connect(self, call, client_id=None, client_secret=None):
         redirect = self._available(call)
         email = None
-        if enable_sorting:
+        if client_id is None and client_secret is None:
             try:
                 keys, email = read_credentials(self.path)
             except GmailError:
-                raise HttpError(409, "gmail_not_connected", "Connect Gmail before enabling sorting.") from None
-            if not email or client_id is not None or client_secret is not None:
-                raise HttpError(422, "gmail_invalid_upgrade", "Upgrade the currently connected account.")
+                raise HttpError(409, "gmail_not_connected", "Import the Google OAuth web client file to connect Gmail.") from None
+            if not email:
+                raise HttpError(409, "gmail_not_connected", "Import the Google OAuth web client file to connect Gmail.")
             client_id, client_secret = keys["client_id"], keys["client_secret"]
         if not all(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,512}", value)
                    for value in (client_id, client_secret)) or not client_id.endswith(".apps.googleusercontent.com"):
@@ -119,11 +111,11 @@ class GmailOAuth:
         self.failure = False
         attempt = self.attempt = Attempt(secrets.token_urlsafe(32), secrets.token_urlsafe(48),
                                          {"client_id": client_id, "client_secret": client_secret}, self.clock() + TTL, redirect,
-                                         modify=enable_sorting, email=email)
+                                         email=email)
         challenge = base64.urlsafe_b64encode(sha256(attempt.verifier.encode()).digest()).decode().rstrip("=")
         url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
             "client_id": client_id, "redirect_uri": redirect, "response_type": "code",
-            "scope": MODIFY_SCOPE if attempt.modify else " ".join(SCOPES), "access_type": "offline", "prompt": "consent select_account",
+            "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent select_account",
             "state": attempt.state, "code_challenge": challenge, "code_challenge_method": "S256",
         })
         return JSONResponse({"authorization_url": url}, headers=NO_CACHE)
@@ -139,14 +131,14 @@ class GmailOAuth:
             raise HttpError(500, "gmail_disconnect_failed", "Could not remove the local Gmail connection.") from None
         return JSONResponse(self._status(redirect), headers=NO_CACHE)
 
-    def _save(self, keys, email, modify=False):
+    def _save(self, keys, email):
         # NamedTemporaryFile creates a private (0600) regular file. Rename atomically.
         path = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,
                                              prefix=".gmail-oauth-", delete=False) as file:
                 path = Path(file.name)
-                json.dump({**keys, "email": email, **({"modify": True} if modify else {})}, file)
+                json.dump({**keys, "email": email, "modify": True}, file)
                 file.flush()
                 os.fsync(file.fileno())
             path.replace(self.path)
@@ -176,11 +168,11 @@ class GmailOAuth:
                 raise GmailError("Google authorization was not granted.")
             async with asyncio.timeout(30):
                 keys, account = await self.client.exchange(attempt.keys, attempt.redirect, code, attempt.verifier,
-                                                           (MODIFY_SCOPE,) if attempt.modify else SCOPES)
+                                                           SCOPES)
             if attempt.email and attempt.email.casefold() != account.casefold():
-                raise GmailError("Gmail account changed during upgrade.")
+                raise GmailError("Gmail account changed during reauthorization.")
             if self.attempt is attempt and not self.managed:
-                self._save(keys, account, attempt.modify)
+                self._save(keys, account)
                 ok = True
         except (GmailError, TimeoutError, OSError):
             pass  # Never echo codes, secrets, token responses or provider error details.
