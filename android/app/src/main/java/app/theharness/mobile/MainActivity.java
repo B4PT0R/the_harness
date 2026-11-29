@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.Gravity;
@@ -22,6 +23,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.webkit.WebMessageCompat;
@@ -48,6 +52,41 @@ public final class MainActivity extends Activity {
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private CredentialStore credentials;
     private WebView web;
+    private JavaScriptReplyProxy settingsPage;
+    private OnBackInvokedCallback settingsBackCallback;
+
+    private void setSettingsPage(JavaScriptReplyProxy page) {
+        settingsPage = page;
+        // On modern Android, only intercept Back while Settings is open.
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (page != null && settingsBackCallback == null) {
+                settingsBackCallback = this::closeWebSettings;
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, settingsBackCallback);
+            } else if (page == null && settingsBackCallback != null) {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(settingsBackCallback);
+                settingsBackCallback = null;
+            }
+        }
+    }
+    private void installSettingsBackBridge() {
+        WebViewCompat.addWebMessageListener(web, "harnessNavigation", Collections.singleton(endpoint),
+            (view, message, origin, mainFrame, reply) -> {
+                if (view != web || !mainFrame || !sameOrigin(origin)
+                    || message.getType() != WebMessageCompat.TYPE_STRING) return;
+                if ("settings-open".equals(message.getData())) setSettingsPage(reply);
+                else if ("settings-closed".equals(message.getData())) setSettingsPage(null);
+            });
+    }
+    private void closeWebSettings() {
+        if (settingsPage != null) settingsPage.postMessage("back");
+    }
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (settingsPage != null) closeWebSettings();
+        else super.onBackPressed();
+    }
+
     private String endpoint;
     private PermissionRequest audioRequest;
     private ValueCallback<Uri[]> fileCallback;
@@ -193,6 +232,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); settings.setMediaPlaybackRequiresUserGesture(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            installSettingsBackBridge();
             WebViewCompat.addWebMessageListener(web, "harnessScreen", Collections.singleton(endpoint),
                 (view, message, origin, mainFrame, reply) -> {
                     if (view != web || !mainFrame || !sameOrigin(origin)
@@ -204,6 +244,7 @@ public final class MainActivity extends Activity {
         }
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (view == web) setSettingsPage(null);
                 view.setKeepScreenOn(false);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -335,6 +376,7 @@ public final class MainActivity extends Activity {
         if (scan != null && scan.getContents() != null) offerPairing(scan.getContents());
     }
     private void destroyWeb() {
+        setSettingsPage(null);
         if (audioRequest != null) { audioRequest.deny(); audioRequest = null; }
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         if (web != null) { web.setKeepScreenOn(false); web.stopLoading(); web.destroy(); web = null; }

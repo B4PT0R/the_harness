@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { api } from "./api";
 import { LocaleProvider } from "./i18n";
 import { restartPending } from "./server-lifecycle.js";
@@ -20,6 +20,15 @@ const preview = document.querySelector('meta[name="framework-client-role"]')?.co
 
 function Assistant({ request = api, eventsUrl, eventProtocol, brandIcon = "./assistant.svg", artifactRenderers }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useLayoutEffect(() => {
+    const navigation = globalThis.harnessNavigation;
+    if (!navigation) return;
+    navigation.onmessage = ({ data }) => {
+      if (data === "back") setSettingsOpen(false);
+    };
+    navigation.postMessage(settingsOpen ? "settings-open" : "settings-closed");
+    return () => { navigation.onmessage = null; };
+  }, [settingsOpen]);
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [dictating, setDictating] = useState(false);
   const quota = useQuota(request);

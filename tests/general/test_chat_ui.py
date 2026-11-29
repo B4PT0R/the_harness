@@ -228,6 +228,25 @@ def test_fullscreen_settings_preserve_drafts_and_keyboard_navigation(page, width
     assert trigger.evaluate("el => el === document.activeElement")
 
 
+def test_android_back_closes_settings_without_reloading_the_chat(page):
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.add_init_script("""window.navigationStates = [];
+        window.harnessNavigation = { postMessage: state => navigationStates.push(state) };""")
+    page.reload()
+    draft = page.locator(".composer textarea")
+    draft.fill("Un brouillon à conserver")
+    trigger = page.get_by_role("button", name="Réglages", exact=True)
+    for _ in range(2):
+        trigger.click()
+        assert page.evaluate("navigationStates.at(-1)") == "settings-open"
+        page.evaluate("harnessNavigation.onmessage({data: 'back'})")
+        draft.wait_for(state="visible")
+        assert draft.input_value() == "Un brouillon à conserver"
+        assert page.evaluate("navigationStates.at(-1)") == "settings-closed"
+    assert page.evaluate("navigationStates") == ["settings-closed", "settings-open", "settings-closed",
+                                                  "settings-open", "settings-closed"]
+
+
 @pytest.mark.parametrize("width", [1280, 390])
 def test_voice_settings_save_only_on_request_and_preserve_advanced_fields(page, width):
     page.set_viewport_size({"width": width, "height": 800})
