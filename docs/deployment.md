@@ -157,8 +157,10 @@ runtime environment. This selects source assets, default tool working directory
 and isolated surface builds, **not** Python import code: backend activation still
 requires a wheel/image rebuild. The directory must contain Harness source assets.
 The optional `THE_HARNESS_TTS_PYTHON` and `THE_HARNESS_DOCUMENTS_PYTHON` select
-explicit provisioned interpreters when the corresponding saved plugin setting
-is empty. Interpreter dependencies and model files must be deliberately mounted.
+provisioned plugin virtual environments when the corresponding saved plugin
+setting is empty. Build these environments with the backend image’s own Python
+3.14, not a mounted host interpreter. The environments and model files must
+be available inside the container.
 
 `BackendRuntime.mounts` preserves specific absolute paths when necessary (for
 example existing saved document paths or voice models). Each target maps to

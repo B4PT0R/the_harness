@@ -1,7 +1,7 @@
 [project]
 name = "harness-documents-runtime"
 version = "0.1.0"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "docling[rapidocr]==2.142.1",
     "odfdo>=3.22,<4",

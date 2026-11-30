@@ -1,25 +1,28 @@
 # Local document reading
 
 The `documents` plugin converts local files through Docling in a separate Python
-3.12 process. It does not import Docling, PyTorch or OCR engines into the agent
+3.14 process. It does not import Docling, PyTorch or OCR engines into the agent
 worker. Conversion uses CPU inference and disables remote conversion services
 and external Docling plugins.
 
 ## Setup
 
-Choose a compatible Python 3.12 interpreter (the current environment or a separate
-environment managed however you prefer). The following uses pip as an example;
-no environment manager is required. From the repository root:
+Use the server's Python 3.14 executable and keep plugin dependencies in a
+separate virtual environment. From the repository root, set `SERVER_PYTHON`
+to the absolute path of that executable, then run:
 
 ```sh
-python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2.2,<3" "torchvision<1"
-python -m pip install "docling[rapidocr]==2.142.1" "odfdo>=3.22,<4"
-python the_harness/plugins/documents/runtime/prepare.py
+cd the_harness/plugins/documents
+uv sync --project runtime --locked --no-build --no-python-downloads --python "$SERVER_PYTHON"
+runtime/.venv/bin/python runtime/prepare.py
 ```
 
+For Docker, provision the environment inside the backend image at the path
+where it will be used (`SERVER_PYTHON=/usr/local/bin/python3.14` for the desktop
+image). A host-built environment is not a substitute for a container runtime.
+
 Set `documents.python` in session configuration, or `THE_HARNESS_DOCUMENTS_PYTHON`
-in the server environment, to the absolute path of that interpreter when it differs
-from the server's Python. Without an override, an existing bundled runtime
+in the server environment, to the absolute path of the plugin environment’s Python when needed. Without an override, an existing bundled runtime
 `.venv/bin/python` is reused; otherwise the server's current interpreter is used.
 No environment is created or synchronized automatically.
 

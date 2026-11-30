@@ -1,25 +1,29 @@
 # Local text-to-speech
 
 The optional `tts` plugin reads text with Piper on CPU. It runs in a separate
-Python 3.12 process: no Piper, ONNX Runtime or NumPy imports in the agent worker,
+Python 3.14 process: no Piper, ONNX Runtime or NumPy imports in the agent worker,
 no persistent synthesis server and no GPU dependency. Synthesis is local;
 installation and voice downloads are separate, explicit setup steps.
 
 ## Setup
 
-Choose a compatible Python 3.12 interpreter (the current environment or a separate
-environment managed however you prefer). The following uses pip as an example;
-no environment manager is required. From the repository root:
+Use the server's Python 3.14 executable and keep plugin dependencies in a
+separate virtual environment. From the repository root, set `SERVER_PYTHON`
+to the absolute path of that executable, then run:
 
 ```sh
-python -m pip install "piper-tts==1.8.0"
-python -m piper.download_voices \
+cd the_harness/plugins/tts
+uv sync --project runtime --locked --no-build --no-python-downloads --python "$SERVER_PYTHON"
+runtime/.venv/bin/python -m piper.download_voices \
   --data-dir "$HOME/.local/share/piper/voices" fr_FR-siwis-medium
 ```
 
+For Docker, provision the environment inside the backend image at the path
+where it will be used (`SERVER_PYTHON=/usr/local/bin/python3.14` for the desktop
+image). A host-built environment is not a substitute for a container runtime.
+
 Set `tts.python` in session configuration, or `THE_HARNESS_TTS_PYTHON`
-in the server environment, to the absolute path of that interpreter when it differs
-from the server's Python. Without an override, an existing bundled runtime
+in the server environment, to the absolute path of the plugin environment’s Python when needed. Without an override, an existing bundled runtime
 `.venv/bin/python` is reused; otherwise the server's current interpreter is used.
 No environment is created or synchronized automatically.
 
