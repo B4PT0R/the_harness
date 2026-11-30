@@ -146,8 +146,11 @@ filesystem/routing behavior.
 already-running desktop browser daemon. Pass explicit `--root`, `--runtime`,
 `--machine-root`, `--host-bind` and repeatable `--project` inputs. It holds the
 normal machine server lease, maintains discovery and drains Docker on SIGTERM;
-it does not own or stop the browser. Its image recipe includes Node/npm for
-surface candidate builds as well as basic local execution tools.
+it does not own or stop the browser. Its image recipe pins the Python 3.14
+Debian trixie base by digest and includes Node/npm for surface candidate builds
+as well as basic local execution tools. Changes to this host build recipe take
+effect when the host supervisor is restarted; a container restart alone does
+not reload it.
 
 For an editable mounted source tree, set `THE_HARNESS_PROJECT_ROOT` in the
 runtime environment. This selects source assets, default tool working directory

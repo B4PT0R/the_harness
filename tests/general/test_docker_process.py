@@ -27,6 +27,7 @@ def test_image_recipe_includes_explicit_projects_and_ui_tools(tmp_path):
     (tmp_path / 'pyproject.toml').write_text('')
     recipe = image_recipe([tmp_path])
     assert recipe.projects == (Path(tmp_path),)
+    assert recipe.base.startswith("python:3.14-slim-trixie@sha256:")
     assert {'nodejs', 'npm', 'git', 'bash'} <= set(recipe.packages)
 
 
