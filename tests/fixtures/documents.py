@@ -1,4 +1,4 @@
-"""Generate non-sensitive document fixtures inside the isolated Docling runtime."""
+"""Generate non-sensitive document fixtures for the Docling smoke tests."""
 
 from pathlib import Path
 import sys

@@ -17,8 +17,10 @@ from .runtime_paths import bootstrap_root
 def image_recipe(projects):
     return BackendImage(
         "the_harness.app:create_app", projects=tuple(Path(p) for p in projects),
+        extras=(("b4pt0r-the-harness", ("tts", "documents")),),
+        pip_preinstall=("--index-url", "https://download.pytorch.org/whl/cpu", "torch", "torchvision"),
         base="python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604",
-        packages=("bash", "git", "curl", "ca-certificates", "nodejs", "npm", "libgomp1", "libglib2.0-0t64", "libgl1"),
+        packages=("bash", "git", "curl", "ca-certificates", "nodejs", "npm", "libgomp1", "libglib2.0-0t64", "libgl1", "fonts-dejavu-core"),
     )
 
 

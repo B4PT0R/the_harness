@@ -1,31 +1,26 @@
 # Local text-to-speech
 
 The optional `tts` plugin reads text with Piper on CPU. It runs in a separate
-Python 3.14 process: no Piper, ONNX Runtime or NumPy imports in the agent worker,
+Python process: no Piper, ONNX Runtime or NumPy imports in the agent worker,
 no persistent synthesis server and no GPU dependency. Synthesis is local;
 installation and voice downloads are separate, explicit setup steps.
 
 ## Setup
 
-Use the server's Python 3.14 executable and keep plugin dependencies in a
-separate virtual environment. From the repository root, set `SERVER_PYTHON`
-to the absolute path of that executable, then run:
+Install the `tts` extra into the environment that runs Harness. The workspace
+setup and the desktop backend image already include it. The subprocess uses the
+server's interpreter and does not create another environment.
+
+For a standalone installation and model preparation:
 
 ```sh
-cd the_harness/plugins/tts
-uv sync --project runtime --locked --no-build --no-python-downloads --python "$SERVER_PYTHON"
-runtime/.venv/bin/python -m piper.download_voices \
+python -m pip install "b4pt0r-the-harness[tts]"
+python -m piper.download_voices \
   --data-dir "$HOME/.local/share/piper/voices" fr_FR-siwis-medium
 ```
 
-For Docker, provision the environment inside the backend image at the path
-where it will be used (`SERVER_PYTHON=/usr/local/bin/python3.14` for the desktop
-image). A host-built environment is not a substitute for a container runtime.
-
-Set `tts.python` in session configuration, or `THE_HARNESS_TTS_PYTHON`
-in the server environment, to the absolute path of the plugin environment’s Python when needed. Without an override, an existing bundled runtime
-`.venv/bin/python` is reused; otherwise the server's current interpreter is used.
-No environment is created or synchronized automatically.
+In Docker, make the prepared model files available at runtime, separately from
+the Python dependencies baked into the image.
 
 The default voice is `~/.local/share/piper/voices/fr_FR-siwis-medium.onnx`, alongside
 its `.onnx.json` configuration. Keep its upstream MODEL_CARD with the voice:
@@ -75,7 +70,6 @@ change notification behavior. Do not republish the same result with show_artifac
 The session configuration supports:
 
 - `tts.model`: local ONNX path (the corresponding `.json` file is required).
-- `tts.python`: optional alternative interpreter with Piper installed.
 - `tts.timeout_seconds`: default 60, range 1–300.
 
 Missing dependencies or models fail with setup instructions, without downloads

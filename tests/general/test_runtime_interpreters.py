@@ -1,4 +1,4 @@
-"""Optional subprocess runtimes respect interpreter selection without a manager."""
+"""Optional subprocesses use the server interpreter, ignoring legacy overrides."""
 
 import asyncio
 from importlib import import_module
@@ -9,8 +9,8 @@ import pytest
 
 
 @pytest.mark.parametrize("name", ["tts", "documents"])
-@pytest.mark.parametrize("selection", ["current", "private", "environment", "config"])
-def test_runtime_interpreter_selection(tmp_path, monkeypatch, name, selection):
+@pytest.mark.parametrize("legacy_overrides", [False, True])
+def test_subprocess_uses_server_interpreter(tmp_path, monkeypatch, name, legacy_overrides):
     module = import_module(f"the_harness.plugins.{name}.agent")
     runtime = tmp_path / "runtime"
     runtime.mkdir()
@@ -19,18 +19,12 @@ def test_runtime_interpreter_selection(tmp_path, monkeypatch, name, selection):
     current.touch()
     monkeypatch.setattr(module.sys, "executable", str(current))
     private = runtime / ".venv/bin/python"
-    if selection != "current":
+    config = SimpleNamespace(timeout_seconds=5)
+    if legacy_overrides:
         private.parent.mkdir(parents=True)
         private.touch()
-    external = tmp_path / "external-python"
-    external.touch()
-    variable = f"THE_HARNESS_{name.upper()}_PYTHON"
-    monkeypatch.delenv(variable, raising=False)
-    if selection in {"environment", "config"}:
-        monkeypatch.setenv(variable, str(external))
-    configured = tmp_path / "configured-python"
-    configured.touch()
-    config = SimpleNamespace(python=str(configured) if selection == "config" else "", timeout_seconds=5)
+        monkeypatch.setenv(f"THE_HARNESS_{name.upper()}_PYTHON", str(tmp_path / "external"))
+        config.python = str(tmp_path / "configured")
     process = SimpleNamespace(returncode=0, wait=AsyncMock(), communicate=AsyncMock())
     spawn = AsyncMock(return_value=process)
     monkeypatch.setattr(module.asyncio, "create_subprocess_exec", spawn)
@@ -40,7 +34,5 @@ def test_runtime_interpreter_selection(tmp_path, monkeypatch, name, selection):
         asyncio.run(extension._synthesize(instance, "synthetic text", tmp_path / "voice", tmp_path / "output.wav"))
     else:
         asyncio.run(extension._convert(instance, tmp_path / "input.pdf", tmp_path, {}))
-    expected = {"current": current, "private": private, "environment": external, "config": configured}[selection]
-    assert spawn.await_args.args[0] == str(expected)
-    if selection == "current":
-        assert not (runtime / ".venv").exists()
+    assert spawn.await_args.args[0] == str(current)
+    assert private.exists() is legacy_overrides

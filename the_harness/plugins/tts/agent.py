@@ -15,7 +15,6 @@ DEFAULT_MODEL = Path.home() / ".local/share/piper/voices/fr_FR-siwis-medium.onnx
 
 
 class TTSConfig(Config):
-    python: str = ""
     model: str = str(DEFAULT_MODEL)
     timeout_seconds: int = 60
 
@@ -41,16 +40,10 @@ class TTSExtension(AgentExtension):
             self._temporary.cleanup()
 
     async def _synthesize(self, text, model, output):
-        configured = self.config.python or os.environ.get("THE_HARNESS_TTS_PYTHON")
-        private_python = RUNTIME / ".venv/bin/python"
-        python = Path(configured).expanduser() if configured else (
-            private_python if private_python.is_file() else Path(sys.executable))
-        if not python.is_file():
-            raise RuntimeError("Piper interpreter missing. Install the runtime with your chosen installer and set tts.python; see docs/tts.md.")
         encoded = text.encode("utf-8")
         with (output.parent / "piper.log").open("wb") as log:
             process = await asyncio.create_subprocess_exec(
-                str(python), str(RUNTIME / "synthesize.py"), str(model), str(output),
+                sys.executable, str(RUNTIME / "synthesize.py"), str(model), str(output),
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=log,
                 start_new_session=True,
                 env={**os.environ, "OMP_NUM_THREADS": "2", "HF_HUB_OFFLINE": "1",

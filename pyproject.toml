@@ -19,9 +19,9 @@ requires-python = ">=3.12"
 dependencies = [
     "codex-backend-sdk>=0.6.1",
     "fastapi",
-    "b4pt0r-the-framework>=0.3.1,<0.4",
+    "b4pt0r-the-framework>=0.3.1",
     "httpx",
-    "modict>=0.5.0,<0.6",
+    "modict>=0.5.0",
     "pillow",
     "playwright",
     "pyyaml",
@@ -30,11 +30,13 @@ dependencies = [
     "tiktoken",
     "uvicorn",
     "websockets",
-    "pynteract>=1.4.1,<2",
-    "pynteract-agent>=0.1.0,<0.2",
+    "pynteract>=1.4.1",
+    "pynteract-agent>=0.1.0",
 ]
 
 [project.optional-dependencies]
+tts = ["piper-tts>=1.8.0"]
+documents = ["docling[rapidocr]>=2.142.1", "odfdo>=3.22", "torch>=2.2.2", "torchvision"]
 dev = ["hatchling", "httpx", "httpx2>=2.0.0", "openai>=3.16.1", "pytest"]
 
 [project.scripts]

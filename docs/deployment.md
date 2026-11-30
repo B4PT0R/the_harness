@@ -34,7 +34,7 @@ explicit `--wheel` or `--project` input. Additional dependency inputs are explic
 and repeatable. Only wheels/generated metadata enter Docker's build context,
 not a recursive checkout or dotenv. Audit application packaging for secrets.
 Images contain Python dependencies, not all local operating-system executables
-or isolated document/TTS runtimes. Supply a deliberate `BackendImage` base and
+or optional document/TTS dependencies by default. Supply a deliberate `BackendImage` base and
 `packages` for the capabilities you actually need; the thin default wrapper does
 not pretend to provision the complete desktop environment.
 
@@ -156,11 +156,9 @@ For an editable mounted source tree, set `THE_HARNESS_PROJECT_ROOT` in the
 runtime environment. This selects source assets, default tool working directory
 and isolated surface builds, **not** Python import code: backend activation still
 requires a wheel/image rebuild. The directory must contain Harness source assets.
-The optional `THE_HARNESS_TTS_PYTHON` and `THE_HARNESS_DOCUMENTS_PYTHON` select
-provisioned plugin virtual environments when the corresponding saved plugin
-setting is empty. Build these environments with the backend image’s own Python
-3.14, not a mounted host interpreter. The environments and model files must
-be available inside the container.
+The desktop image installs the `tts` and `documents` extras alongside Harness,
+with CPU PyTorch selected by the image build recipe. Both tools use that same
+Python environment; only the model and voice files need separate provisioning.
 
 `BackendRuntime.mounts` preserves specific absolute paths when necessary (for
 example existing saved document paths or voice models). Each target maps to

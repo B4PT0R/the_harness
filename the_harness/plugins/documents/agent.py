@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,18 @@ RUNTIME = Path(__file__).parent / "runtime"
 MAX_FILE_BYTES = 100 * 1024 * 1024
 
 
+def _converter_versions():
+    versions = {}
+    for name in ("docling", "docling-core", "docling-parse", "docling-ibm-models",
+                 "rapidocr", "onnxruntime", "torch", "torchvision", "pypdfium2", "odfdo"):
+        try:
+            versions[name] = version(name)
+        except PackageNotFoundError:
+            versions[name] = None
+    return json.dumps(versions, sort_keys=True)
+
+
 class DocumentsConfig(Config):
-    python: str = ""  # Override for an externally installed Docling environment.
     timeout_seconds: int = 300
 
 
@@ -70,18 +81,12 @@ class DocumentsExtension(AgentExtension):
         return digest.hexdigest(), size
 
     async def _convert(self, source, output, options):
-        configured = self.config.python or os.environ.get("THE_HARNESS_DOCUMENTS_PYTHON")
-        private_python = RUNTIME / ".venv/bin/python"
-        python = Path(configured).expanduser() if configured else (
-            private_python if private_python.is_file() else Path(sys.executable))
-        if not python.is_file():
-            raise RuntimeError("Docling interpreter missing. Install the runtime with your chosen installer and set documents.python; see docs/documents.md.")
         timeout = self.config.timeout_seconds
         if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= 900:
             raise ValueError("documents.timeout_seconds must be an integer from 1 to 900.")
         with (output / "conversion.log").open("wb") as log:
             process = await asyncio.create_subprocess_exec(
-                str(python), str(RUNTIME / "convert.py"), str(source), str(output), json.dumps(options),
+                sys.executable, str(RUNTIME / "convert.py"), str(source), str(output), json.dumps(options),
                 stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=log,
                 start_new_session=True,
                 env={**os.environ, "HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1",
@@ -140,7 +145,7 @@ class DocumentsExtension(AgentExtension):
                     asyncio.to_thread(self._snapshot, source, snapshot))
                 key = hashlib.sha256()
                 for value in (digest, source.suffix.lower(), json.dumps(options, sort_keys=True),
-                              (RUNTIME / "uv.lock").read_text(), (RUNTIME / "convert.py").read_text()):
+                              _converter_versions(), (RUNTIME / "convert.py").read_text()):
                     key.update(value.encode())
                 document_id = key.hexdigest()[:24]
                 entry = self.root / document_id

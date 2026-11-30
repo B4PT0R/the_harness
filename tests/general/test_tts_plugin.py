@@ -77,7 +77,6 @@ def test_unencodable_text_does_not_start_a_child(tmp_path, monkeypatch):
     from unittest.mock import AsyncMock
 
     _, plugin = setup(tmp_path)
-    plugin.config.python = sys.executable
     spawn = AsyncMock()
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
     with pytest.raises(UnicodeEncodeError):
@@ -86,14 +85,10 @@ def test_unencodable_text_does_not_start_a_child(tmp_path, monkeypatch):
     assert not list(plugin.root.iterdir())
 
 
-def test_missing_model_and_runtime_are_actionable_errors(tmp_path):
+def test_missing_model_is_an_actionable_error(tmp_path):
     _, plugin = setup(tmp_path)
     Path(plugin.config.model + ".json").unlink()
     with pytest.raises(FileNotFoundError, match="voice missing"):
-        asyncio.run(plugin.synthesize("Bonjour"))
-    Path(plugin.config.model + ".json").write_text("{}")
-    plugin.config.python = str(tmp_path / "no-python")
-    with pytest.raises(RuntimeError, match="tts.python"):
         asyncio.run(plugin.synthesize("Bonjour"))
     assert not list(plugin.root.iterdir())
 
@@ -125,7 +120,6 @@ def test_failed_and_invalid_synthesis_do_not_publish_or_keep_partial_audio(tmp_p
 @pytest.mark.parametrize("cancel", [False, True])
 def test_timeout_and_cancellation_reap_child_and_remove_partial_files(tmp_path, monkeypatch, cancel):
     _, plugin = setup(tmp_path)
-    plugin.config.python = sys.executable
     plugin.config.timeout_seconds = 1
     runtime = tmp_path / "runtime"
     runtime.mkdir()
@@ -154,7 +148,7 @@ def test_timeout_and_cancellation_reap_child_and_remove_partial_files(tmp_path, 
 
 
 def test_worker_imports_no_piper_runtime():
-    assert (RUNTIME / "uv.lock").is_file()
+    assert (RUNTIME / "synthesize.py").is_file()
     assert "piper" not in sys.modules and "onnxruntime" not in sys.modules
 
 

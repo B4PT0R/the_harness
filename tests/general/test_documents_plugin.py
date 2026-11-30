@@ -43,6 +43,21 @@ def test_tools_and_instructions_can_be_disabled(tmp_path):
     assert "documents" not in agent.registry("tools")
 
 
+def test_cache_key_follows_installed_converter_versions(tmp_path, monkeypatch):
+    source = tmp_path / "test.pdf"
+    source.write_bytes(b"document")
+    _, plugin = setup(tmp_path)
+    fake_conversion(plugin, [])
+    module = "the_harness.plugins.documents.agent"
+    monkeypatch.setattr(f"{module}.version", lambda name: "1")
+    first = asyncio.run(plugin.open_document(str(source)))
+    monkeypatch.setattr(f"{module}.version", lambda name: "2" if name == "docling" else "1")
+    second = asyncio.run(plugin.open_document(str(source)))
+    assert second["document_id"] != first["document_id"]
+    assert not second["cached"]
+    assert plugin.read_document(first["document_id"], limit=8)["text"] == "## Titre"
+
+
 def test_open_cache_and_restart_keep_immutable_snapshots(tmp_path):
     source = tmp_path / "test.docx"
     source.write_bytes(b"document version 1")
@@ -144,7 +159,6 @@ def test_interrupted_publication_cleans_work_and_allows_retry(tmp_path, failure)
 @pytest.mark.parametrize("cancel", [False, True])
 def test_conversion_timeout_and_cancellation_reap_child(tmp_path, monkeypatch, cancel):
     _, plugin = setup(tmp_path)
-    plugin.config.python = sys.executable
     plugin.config.timeout_seconds = 1
     fixture = tmp_path / "runtime"
     fixture.mkdir()
@@ -172,7 +186,7 @@ def test_conversion_timeout_and_cancellation_reap_child(tmp_path, monkeypatch, c
 
 
 def test_runtime_is_separate_and_importing_plugin_does_not_import_docling():
-    assert (RUNTIME / "uv.lock").is_file()
+    assert (RUNTIME / "convert.py").is_file()
     assert "docling" not in sys.modules
 
 

@@ -4,20 +4,21 @@ import asyncio
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 import pytest
 
 from the_framework.agent import Agent
-from the_harness.plugins.documents.agent import DocumentsExtension, RUNTIME
+from the_harness.plugins.documents.agent import DocumentsExtension
 
 pytestmark = pytest.mark.skipif(os.environ.get("HARNESS_DOCUMENTS_LIVE") != "1",
-                                reason="opt-in isolated Docling runtime and local models")
+                                reason="opt-in Docling dependencies and local models")
 
 
 def test_real_formats_ocr_page_ranges_cache_and_bad_input(tmp_path):
     root = tmp_path / "sources"
-    subprocess.run([str(RUNTIME / ".venv/bin/python"), "tests/fixtures/documents.py", str(root)], check=True)
+    subprocess.run([sys.executable, "tests/fixtures/documents.py", str(root)], check=True)
     agent = Agent(client=object(), session_path=tmp_path / "session.json")
     plugin = agent.add_extension(DocumentsExtension)
     expected = {"native.pdf": ["ATLAS", "BOREAL"], "office.docx": ["ORION", "École", "Stylo", "3,50"],
